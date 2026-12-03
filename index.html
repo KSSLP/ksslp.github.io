@@ -143,6 +143,42 @@
         .cm-submit:disabled { opacity: 0.5; cursor: not-allowed; }
         .cm-lock { margin: 0.4rem 0 0; padding: 1rem; text-align: center; font-size: 0.88rem; color: var(--ink-soft); border: 1px dashed rgba(0, 0, 0, 0.12); border-radius: 0.9rem; }
 
+        /* ---------- 留言里的图片 ---------- */
+        .cm-body img { display: block; max-width: 100%; max-height: 420px; height: auto; margin: 0.45rem 0;
+            border-radius: 0.7rem; border: 1px solid rgba(0, 0, 0, 0.07); background: #f2f5fa; cursor: zoom-in; }
+        /* 点开看大图 */
+        .img-viewer { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center;
+            padding: 2rem; background: rgba(12, 18, 30, 0.82); backdrop-filter: blur(4px); cursor: zoom-out; }
+        .img-viewer img { max-width: 100%; max-height: 100%; border-radius: 0.8rem; box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5); }
+
+        /* ---------- 发表框里的图片工具条 ---------- */
+        .cm-tools { display: flex; align-items: center; gap: 0.5rem; margin-top: -0.35rem; margin-bottom: 0.1rem; }
+        .cm-attach { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.4rem 0.8rem;
+            font-size: 0.83rem; font-family: inherit; color: var(--ink-soft); background: #fff; cursor: pointer;
+            border: 1px solid rgba(0, 0, 0, 0.1); border-radius: 0.7rem; transition: 0.18s; }
+        .cm-attach:hover { color: var(--accent-1); border-color: rgba(91, 141, 239, 0.5); }
+        .cm-attach:disabled { opacity: 0.5; cursor: not-allowed; }
+        .cm-attach input[type="file"] { display: none; }
+        .cm-hint { font-size: 0.78rem; color: var(--ink-soft); }
+        .cm-thumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
+        .cm-thumbs:empty { display: none; }
+        .cm-thumb { position: relative; width: 74px; height: 74px; border-radius: 0.6rem; overflow: hidden;
+            border: 1px solid rgba(0, 0, 0, 0.1); background: #f2f5fa; }
+        .cm-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .cm-thumb.is-uploading img { opacity: 0.4; }
+        .cm-thumb .cm-thumb-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0, 0, 0, 0.08); }
+        .cm-thumb .cm-thumb-bar i { display: block; height: 100%; width: 0;
+            background: linear-gradient(90deg, var(--accent-1), var(--accent-2)); transition: width 0.2s ease; }
+        .cm-thumb .cm-thumb-x { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; line-height: 16px;
+            text-align: center; font-size: 12px; color: #fff; background: rgba(0, 0, 0, 0.55); border: none;
+            border-radius: 50%; cursor: pointer; padding: 0; font-family: inherit; }
+        .cm-thumb .cm-thumb-x:hover { background: #d64545; }
+        .cm-thumb .cm-thumb-err { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            font-size: 11px; color: #d64545; background: rgba(255, 255, 255, 0.88); text-align: center; padding: 2px; }
+        .cm-thumb .cm-thumb-no { position: absolute; left: 3px; bottom: 3px; min-width: 16px; height: 16px; line-height: 16px;
+            padding: 0 3px; font-size: 10px; font-weight: 700; color: #fff; text-align: center;
+            background: rgba(12, 18, 30, 0.68); border-radius: 4px; }
+
         @media (max-width: 480px) {
             .comment-card { padding: 1.75rem 1.1rem 1.5rem; border-radius: 2rem; }
             .auth-row { flex-wrap: wrap; }
@@ -1239,7 +1275,15 @@ to {
                     <input id="cm-nick" type="text" maxlength="20" placeholder="昵称" autocomplete="nickname">
                     <input id="cm-mail" type="email" maxlength="120" placeholder="邮箱（选填，不公开）" autocomplete="email">
                 </div>
-                <textarea id="cm-text" rows="3" maxlength="500" placeholder="说点什么吧…"></textarea>
+                <div class="cm-thumbs" id="cm-thumbs"></div>
+                <textarea id="cm-text" rows="3" maxlength="500" placeholder="说点什么吧…（点下面的「加图片」可以在文字中间插图）"></textarea>
+                <div class="cm-tools">
+                    <label class="cm-attach" id="cm-attach">
+                        <input type="file" id="cm-file" accept="image/jpeg,image/png,image/gif,image/webp" multiple>
+                        🖼 加图片
+                    </label>
+                    <span class="cm-hint" id="cm-hint">JPG / PNG / GIF / WebP，单张 ≤ 5MB，最多 6 张</span>
+                </div>
                 <div class="cm-form-foot">
                     <span class="cm-msg" id="cm-msg"></span>
                     <button class="cm-submit" id="cm-submit" type="button">发表留言</button>
@@ -1313,7 +1357,10 @@ to {
 
             // 正文清洗：白名单行内标签，块级标签去壳留内容
             // 带 data-agent 的 span 是「这条留言属于哪个账号」的凭证，由下方 renderList 在输出时去掉
-            var ALLOWED_INLINE = { B: 1, STRONG: 1, EM: 1, I: 1, U: 1, S: 1, DEL: 1, CODE: 1, SPAN: 1, A: 1, SUB: 1, SUP: 1, BR: 1 };
+            // IMG 只放行 data-img（图床直链），src 由 renderImages 在输出前按 data-img 现填，
+            // 这样库里存的正文即便被改也注入不了任意 URL。
+            var ALLOWED_INLINE = { B: 1, STRONG: 1, EM: 1, I: 1, U: 1, S: 1, DEL: 1, CODE: 1, SPAN: 1, A: 1, SUB: 1, SUP: 1, BR: 1, IMG: 1 };
+
             function escText(s) { return String(s == null ? '' : s).replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
             function sanitize(node, out) {
                 var kids = node.childNodes || [];
@@ -1324,6 +1371,12 @@ to {
                     var tag = String(k.nodeName || '').toUpperCase();
                     if (tag === 'BR') { out.push('<br>'); continue; }
                     if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'IFRAME') continue;
+                    if (tag === 'IMG') {
+                        // 只认 picrd 图床直链，别的地址一律丢弃（防注入任意图片 / 追踪像素）
+                        var du = k.getAttribute && k.getAttribute('data-img');
+                        if (du && IMG_RE.test(du)) out.push('<img data-img="' + esc(du) + '" alt="图片">');
+                        continue;
+                    }
                     if (ALLOWED_INLINE[tag]) {
                         var name = tag.toLowerCase();
                         if (tag === 'A') {
@@ -1349,16 +1402,30 @@ to {
                 var raw = String(s == null ? '' : s);
                 if (!raw) return '';
                 if (raw.indexOf('<') < 0) {
-                    return escText(raw).split('\n').join('<br>');
+                    return renderImages(escText(raw).split('\n').join('<br>'));
                 }
                 try {
                     var doc = new DOMParser().parseFromString('<div id="__r">' + raw + '</div>', 'text/html');
                     var root = doc.getElementById('__r');
-                    if (!root) return escText(raw);
-                    return sanitize(root, []).join('');
+                    if (!root) return renderImages(escText(raw));
+                    return renderImages(sanitize(root, []).join(''));
                 } catch (e) {
-                    return escText(raw);
+                    return renderImages(escText(raw));
                 }
+            }
+
+            // ---------- 图片 ----------
+            // 图片存在 picrd 图床上，正文里直接放 <img data-img="https://picrd.com/raw/xxx.png">。
+            // 用 data-img 而不是 src 存地址，是为了让 sanitize 能严格白名单校验域名；
+            // 渲染时再把 data-img 填成 src。
+            var IMG_RE = /^https:\/\/picrd\.com\/raw\/[A-Za-z0-9._-]+$/;
+
+            // 把 <img data-img="https://..."> 转成真正的 <img src="...">；地址不合规的直接丢掉
+            function renderImages(html) {
+                return String(html || '').replace(/<img data-img="([^"]*)"[^>]*>/g, function (m, url) {
+                    if (!IMG_RE.test(url)) return '';
+                    return '<img src="' + esc(url) + '" alt="图片" loading="lazy">';
+                });
             }
 
             // 跟 formatBody 相反：把凭证 span 剥掉、还原成纯展示用的 HTML
@@ -2045,6 +2112,204 @@ to {
                 });
             }
 
+            // ---------- 图片上传 ----------
+            // 走自己的 Worker 转发（picrd 不给 CORS 头，且 API Key 不能进网页）
+            var UPLOAD_API = AUTH_API + '/api/upload';
+            var MAX_IMAGES = 6;
+            var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+            var IMAGE_TYPES = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1 };
+
+            var pendingImages = [];   // { id, file, url, state:'uploading'|'done'|'error', xhr, msg }
+            var imageSeq = 0;
+
+            function hint(t, bad) {
+                var h = $('cm-hint');
+                if (!h) return;
+                h.textContent = t;
+                h.style.color = bad ? '#d64545' : '';
+            }
+            function resetHint() {
+                hint('JPG / PNG / GIF / WebP，单张 ≤ 5MB，最多 6 张');
+            }
+
+            // 前端先自查一遍格式：既省流量也给用户即时反馈
+            function validateImageFile(f) {
+                if (!IMAGE_TYPES[String(f.type || '').toLowerCase()]) return '不是支持的图片格式（要 JPG/PNG/GIF/WebP）';
+                if (f.size > MAX_IMAGE_BYTES) return '超过 5MB';
+                if (f.size < 64) return '文件太小，不像图片';
+                return '';
+            }
+
+            function renderThumbs() {
+                var box = $('cm-thumbs');
+                if (!box) return;
+                box.innerHTML = pendingImages.map(function (im, i) {
+                    var cls = 'cm-thumb' + (im.state === 'uploading' ? ' is-uploading' : '');
+                    var local = im.localUrl || '';
+                    var inner = '';
+                    if (im.state === 'error') {
+                        inner = '<img src="' + esc(local) + '" alt="">' +
+                            '<span class="cm-thumb-err">' + esc(im.msg || '失败') + '</span>';
+                    } else {
+                        inner = '<img src="' + esc(local) + '" alt="">' +
+                            '<span class="cm-thumb-bar"><i style="width:' + (im.state === 'done' ? 100 : (im.pct || 0)) + '%"></i></span>';
+                    }
+                    return '<div class="' + cls + '" data-i="' + i + '">' + inner +
+                        '<span class="cm-thumb-no">' + (i + 1) + '</span>' +
+                        '<button type="button" class="cm-thumb-x" data-x="' + i + '" title="移除">×</button></div>';
+                }).join('');
+            }
+
+            function addFiles(fileList) {
+                if (!auth.token) { say('请先登录再上传图片。', true); return; }
+                var files = Array.prototype.slice.call(fileList || []);
+                if (!files.length) return;
+
+                for (var i = 0; i < files.length; i++) {
+                    if (pendingImages.length >= MAX_IMAGES) {
+                        hint('最多一次发 ' + MAX_IMAGES + ' 张图片', true);
+                        break;
+                    }
+                    var f = files[i];
+                    var bad = validateImageFile(f);
+                    if (bad) { hint(f.name + '：' + bad, true); continue; }
+
+                    var im = {
+                        id: ++imageSeq,
+                        file: f,
+                        url: '',
+                        state: 'uploading',
+                        pct: 0,
+                        msg: '',
+                        localUrl: URL.createObjectURL(f)
+                    };
+                    pendingImages.push(im);
+                    uploadOne(im);
+                }
+                renderThumbs();
+                resetHintSoon();
+            }
+
+            var hintTimer = null;
+            function resetHintSoon() {
+                clearTimeout(hintTimer);
+                hintTimer = setTimeout(function () {
+                    var errs = pendingImages.filter(function (x) { return x.state === 'error'; });
+                    if (errs.length) return;   // 有失败的，保留错误提示
+                    resetHint();
+                }, 2600);
+            }
+
+            // 用 XHR 才能拿到上传进度条
+            function uploadOne(im) {
+                var fd = new FormData();
+                fd.append('file', im.file, im.file.name || 'image');
+                fd.append('token', auth.token || '');
+
+                var xhr = new XMLHttpRequest();
+                im.xhr = xhr;
+                xhr.open('POST', UPLOAD_API, true);
+                xhr.timeout = 60000;
+
+                xhr.upload.onprogress = function (e) {
+                    if (!e.lengthComputable) return;
+                    im.pct = Math.round(e.loaded / e.total * 100);
+                    var bar = document.querySelector('.cm-thumb[data-i="' + pendingImages.indexOf(im) + '"] .cm-thumb-bar i');
+                    if (bar) bar.style.width = im.pct + '%';
+                };
+
+                xhr.onload = function () {
+                    var data = null;
+                    try { data = JSON.parse(xhr.responseText); } catch (e) {}
+                    if (xhr.status >= 200 && xhr.status < 300 && data && data.ok && data.url) {
+                        im.state = 'done';
+                        im.url = data.url;
+                        im.pct = 100;
+                        renderThumbs();
+                        insertMarker(im);
+                        resetHintSoon();
+                        return;
+                    }
+                    im.state = 'error';
+                    im.msg = (data && data.error) || ('HTTP ' + xhr.status);
+                    // token 失效就顺手退出登录
+                    if (/登录已过期|缺少token/i.test(im.msg)) signOut();
+                    renderThumbs();
+                    hint('上传失败：' + im.msg, true);
+                };
+
+                xhr.onerror = function () {
+                    im.state = 'error';
+                    im.msg = '网络错误';
+                    renderThumbs();
+                    hint('上传失败：网络错误', true);
+                };
+                xhr.ontimeout = function () {
+                    im.state = 'error';
+                    im.msg = '超时';
+                    renderThumbs();
+                    hint('上传失败：超时', true);
+                };
+
+                xhr.send(fd);
+            }
+
+            function removeImage(i) {
+                var im = pendingImages[i];
+                if (!im) return;
+                if (im.xhr && im.state === 'uploading') { try { im.xhr.abort(); } catch (e) {} }
+                if (im.localUrl) { try { URL.revokeObjectURL(im.localUrl); } catch (e) {} }
+                if (im.marker) removeMarkerText(im.marker);
+                pendingImages.splice(i, 1);
+                renderThumbs();
+                resetHintSoon();
+            }
+
+            // 上传成功后，在光标处插一个纯文本占位符 [图片1]；
+            // 发表时把它们换成真正的 <img data-img="https://...">，实现「文字和图片混排」。
+            function insertMarker(im) {
+                var ta = $('cm-text');
+                if (!ta) return;
+                var n = pendingImages.indexOf(im) + 1;
+                var marker = '[图片' + n + ']';
+                im.marker = marker;
+                insertAtCursor(ta, (ta.value && !/\s$/.test(ta.value) ? ' ' : '') + marker + ' ');
+            }
+
+            function removeMarkerText(marker) {
+                var ta = $('cm-text');
+                if (!ta || !marker) return;
+                ta.value = ta.value.split(marker).join('').replace(/\s{2,}/g, ' ').trim();
+            }
+
+            function insertAtCursor(ta, text) {
+                if (typeof ta.selectionStart !== 'number') { ta.value += text; return; }
+                var s = ta.selectionStart, e = ta.selectionEnd;
+                ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+                var pos = s + text.length;
+                ta.selectionStart = ta.selectionEnd = pos;
+                ta.focus();
+            }
+
+            // 把 [图片N] 占位符替换成真正的图片标签；返回渲染用 HTML
+            function buildBodyHtml(text) {
+                var html = escText(text);
+                // 占位符按编号换成 img 标签
+                html = html.replace(/\[图片(\d{1,2})\]/g, function (m, n) {
+                    var im = pendingImages[Number(n) - 1];
+                    if (!im || im.state !== 'done' || !im.url) return '';
+                    return '.IMG' + (Number(n) - 1) + '.';
+                });
+                // 图片独占一行，文字段落之间保持换行
+                html = html.split('\n').join('<br>');
+                html = html.replace(/\.IMG(\d+)\./g, function (m, i) {
+                    var im = pendingImages[Number(i)];
+                    if (!im || !im.url) return '';
+                    return '<img data-img="' + esc(im.url) + '" alt="图片">';
+                });
+                return html;
+            }
+
             // ---------- 发表留言 ----------
             function submitComment() {
                 var btn = $('cm-submit');
@@ -2058,7 +2323,13 @@ to {
                 // 只有登录的账号能留言
                 if (!auth.token) { say('请先登录或注册，登录后才能留言。', true); return; }
                 if (!nick) { say('昵称不能为空。', true); nickEl.focus(); return; }
-                if (!text) { say('留言内容不能为空。', true); textEl.focus(); return; }
+                var uploading = pendingImages.filter(function (x) { return x.state === 'uploading'; });
+                if (uploading.length) { say('还有 ' + uploading.length + ' 张图片在上传，等一下…', true); return; }
+                var failed = pendingImages.filter(function (x) { return x.state === 'error'; });
+                if (failed.length) { say('有 ' + failed.length + ' 张图片上传失败了，点缩略图上的 × 删掉再发。', true); return; }
+                var doneImages = pendingImages.filter(function (x) { return x.state === 'done'; });
+                // 只有图片没有文字也能发
+                if (!text && !doneImages.length) { say('留言内容不能为空。', true); textEl.focus(); return; }
                 if (mail && !isEmail(mail)) { say('邮箱格式不对。', true); mailEl.focus(); return; }
 
                 writeStore(NICK_KEY, nick);
@@ -2080,7 +2351,8 @@ to {
                     mail: mail,
                     link: '',
                     ua: navigator.userAgent,
-                    comment: wrapAgent(escText(text).split('\n').join('<br>'), aid),
+                    // 文字和图片按用户编辑时的顺序混排：占位符 [图片N] 就地换成 img 标签
+                    comment: wrapAgent(buildBodyHtml(text), aid),
                     pid: '',
                     rid: ''
                 };
@@ -2101,9 +2373,38 @@ to {
                         return;
                     }
                     textEl.value = '';
+                    pendingImages.forEach(function (im) { if (im.localUrl) URL.revokeObjectURL(im.localUrl); });
+                    pendingImages = [];
+                    renderThumbs();
+                    resetHint();
                     say('发表成功！', false);
                     refreshList();
                 });
+            }
+
+            // ---------- 大图查看 ----------
+            var viewerEl = null;
+            function openImageViewer(src) {
+                if (!src || !IMG_RE.test(src)) return;
+                closeImageViewer();
+                viewerEl = document.createElement('div');
+                viewerEl.className = 'img-viewer';
+                var img = document.createElement('img');
+                img.src = src;
+                img.alt = '图片';
+                viewerEl.appendChild(img);
+                viewerEl.addEventListener('click', closeImageViewer);
+                document.body.appendChild(viewerEl);
+                document.addEventListener('keydown', viewerKey);
+            }
+            function closeImageViewer() {
+                if (!viewerEl) return;
+                if (viewerEl.parentNode) viewerEl.parentNode.removeChild(viewerEl);
+                viewerEl = null;
+                document.removeEventListener('keydown', viewerKey);
+            }
+            function viewerKey(e) {
+                if (e.key === 'Escape') closeImageViewer();
             }
 
             // ---------- 启动 ----------
@@ -2147,6 +2448,26 @@ to {
                     if (e.key === 'Escape') closeNickEditor();
                 });
                 on('cm-submit', 'click', submitComment);
+
+                // 选图：过滤、上传、画缩略图；选完清空 input，同一张图能再选一次
+                on('cm-file', 'change', function () {
+                    addFiles(this.files);
+                    this.value = '';
+                });
+                // 缩略图上的 × 移除
+                if ($('cm-thumbs')) {
+                    $('cm-thumbs').addEventListener('click', function (e) {
+                        var btn = e.target.closest ? e.target.closest('[data-x]') : null;
+                        if (!btn) return;
+                        removeImage(Number(btn.getAttribute('data-x')));
+                    });
+                }
+                // 点留言里的图片看大图
+                if ($('cm-list')) {
+                    $('cm-list').addEventListener('click', function (e) {
+                        if (e.target && e.target.tagName === 'IMG') openImageViewer(e.target.getAttribute('src'));
+                    });
+                }
 
                 switchTab('login');
                 applyAuthState();
