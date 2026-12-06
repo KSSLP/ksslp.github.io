@@ -1374,7 +1374,7 @@ to {
                     if (tag === 'IMG') {
                         // 只认 ImgBB 图床直链，别的地址一律丢弃（防注入任意图片 / 追踪像素）
                         var du = k.getAttribute && k.getAttribute('data-img');
-                        if (du && IMG_RE.test(du)) out.push('<img data-img="' + esc(du) + '" alt="图片">');
+                        if (du && imgUrlOk(du)) out.push('<img data-img="' + esc(du) + '" alt="图片">');
                         continue;
                     }
                     if (ALLOWED_INLINE[tag]) {
@@ -1415,16 +1415,30 @@ to {
             }
 
             // ---------- 图片 ----------
-            // 图片存在 ImgBB 图床上，正文里直接放 <img data-img="https://i.ibb.co/xxx/yyy.png">。
+            // 图片存在 ImgBB 图床上，但 i.ibb.co 在国内加载不出来，
+            // 所以正文里存的是 Worker 的代理地址：
+            //   <img data-img="https://auth-api.xxx/api/image-proxy?url=https%3A%2F%2Fi.ibb.co%2F...">
             // 用 data-img 而不是 src 存地址，是为了让 sanitize 能严格白名单校验域名；
             // 渲染时再把 data-img 填成 src。
-            var IMG_RE = /^https:\/\/i\.ibb\.co\/[A-Za-z0-9._\/-]+$/;
+            var IMG_RE = /^https:\/\/auth-api\.btzx2027class3\.dpdns\.org\/api\/image-proxy\?url=[A-Za-z0-9._~%\/-]+$/;
+            // 兜底：以前直接存下来的 i.ibb.co 老图片，渲染时改走代理，免得全变成裂图
+            var OLD_IMG_RE = /^https:\/\/i\.ibb\.co\/([A-Za-z0-9._\/-]+)$/;
+            var PROXY_BASE = 'https://auth-api.btzx2027class3.dpdns.org/api/image-proxy?url=';
+
+            function imgUrlOk(url) {
+                return IMG_RE.test(url) || OLD_IMG_RE.test(url);
+            }
+
+            function toDisplayUrl(url) {
+                if (OLD_IMG_RE.test(url)) return PROXY_BASE + encodeURIComponent(url);
+                return url;
+            }
 
             // 把 <img data-img="https://..."> 转成真正的 <img src="...">；地址不合规的直接丢掉
             function renderImages(html) {
                 return String(html || '').replace(/<img data-img="([^"]*)"[^>]*>/g, function (m, url) {
-                    if (!IMG_RE.test(url)) return '';
-                    return '<img src="' + esc(url) + '" alt="图片" loading="lazy">';
+                    if (!imgUrlOk(url)) return '';
+                    return '<img src="' + esc(toDisplayUrl(url)) + '" alt="图片" loading="lazy">';
                 });
             }
 
@@ -2386,7 +2400,7 @@ to {
             // ---------- 大图查看 ----------
             var viewerEl = null;
             function openImageViewer(src) {
-                if (!src || !IMG_RE.test(src)) return;
+                if (!src || !imgUrlOk(src)) return;
                 closeImageViewer();
                 viewerEl = document.createElement('div');
                 viewerEl.className = 'img-viewer';
