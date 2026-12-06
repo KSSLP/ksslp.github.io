@@ -1438,9 +1438,9 @@
                 A: 1, SUB: 1, SUP: 1, BR: 1, IMG: 1
             };
 
-            // 图片只认 picrd 图床直链。正文里存的是 <img data-img="https://picrd.com/raw/x.png">，
+            // 图片只认 ImgBB 图床直链。正文里存的是 <img data-img="https://i.ibb.co/x/y.png">，
             // 不直接存 src，这样清洗时可以严格按域名白名单拦掉别的图片地址。
-            var IMG_RE = /^https:\/\/picrd\.com\/raw\/[A-Za-z0-9._-]+$/;
+            var IMG_RE = /^https:\/\/i\.ibb\.co\/[A-Za-z0-9._\/-]+$/;
 
             // 把 <img data-img="https://..."> 转成真正的 <img src="...">；不合规的整段丢掉
             function renderImages(html) {
@@ -1460,7 +1460,7 @@
                         if (tag === 'BR') { out.push('<br>'); continue; }
                         if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'IFRAME') continue;
                         if (tag === 'IMG') {
-                            // 只认 picrd 图床直链，别的地址一律丢弃
+                            // 只认 ImgBB 图床直链，别的地址一律丢弃
                             var du = k.getAttribute && k.getAttribute('data-img');
                             if (du && IMG_RE.test(du)) out.push('<img data-img="' + esc(du) + '" alt="图片">');
                             continue;
@@ -1737,7 +1737,7 @@
             }
 
             // ------------------------------------------
-            // 评论图片上传（走自己的 Worker 转发，picrd 不给 CORS 且 Key 不能进网页）
+            // 评论图片上传（走自己的 Worker 转发，Key 不能进网页）
             // ------------------------------------------
             var UPLOAD_API = AUTH_API + '/api/upload';
             var MAX_IMAGES = 6;
@@ -1892,12 +1892,13 @@
                 ta.value = ta.value.split(marker).join('').replace(/[ \t]{2,}/g, ' ').trim();
             }
 
-            // 把 [图片N] 换成 <img data-img="https://picrd.com/raw/...">，实现图文混排
+            // 把 [图片N] 换成 <img data-img="https://i.ibb.co/...">，实现图文混排
             function buildBodyHtml(text) {
                 var html = escText(text);
                 html = html.replace(/\[图片(\d{1,2})\]/g, function (m, n) {
                     var im = pendingImages[Number(n) - 1];
-                    if (!im || im.state !== 'done' || !im.url) return '';
+                    // 编号对不上就原样保留这串文字，别把用户写的东西吃掉
+                    if (!im || im.state !== 'done' || !im.url) return m;
                     return '.IMG' + (Number(n) - 1) + '.';
                 });
                 html = html.replace(/\r?\n/g, '<br>');
