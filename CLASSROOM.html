@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CLASSROOM</title>
+<link rel="icon" href="ciallo.png" type="image/png">
+<style>
+    :root {
+        --bg: #000;
+        --ink: #cfd3d8;
+        --dim: #6b7078;
+        --blood: #a40000;
+        --blood-bright: #e00000;
+        --line: #1b1b1b;
+        --panel: #050505;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: "Courier New", "Songti SC", "SimSun", "Microsoft YaHei", monospace;
+        overflow-x: hidden;
+    }
+
+    /* ---------- 开场 ---------- */
+    #intro {
+        position: fixed; inset: 0; z-index: 100;
+        background: #000;
+        overflow: hidden;
+        cursor: pointer;
+    }
+    #intro::before {
+        content: "";
+        position: absolute; inset: 0;
+        background: radial-gradient(ellipse at center, rgba(120,0,0,.10) 0%, transparent 58%);
+        opacity: 0;
+        animation: introGlow 1.6s ease .2s forwards;
+    }
+    .intro-line {
+        position: absolute;
+        opacity: 0;
+        white-space: nowrap;
+        user-select: none;
+    }
+    .intro-big {
+        font-size: clamp(2rem, 10vw, 5rem);
+        font-weight: 900;
+        letter-spacing: .12em;
+        color: #b30000;
+        font-family: "Georgia", "Times New Roman", "Songti SC", serif;
+        text-shadow: 0 0 6px #7a0000, 0 0 22px #3a0000, 2px 0 0 #2b0000, -2px 0 0 #1a0000;
+        animation: bloodIn 2.6s ease var(--in) both, bloodPulse 2.2s ease-in-out infinite calc(var(--in) + 2.6s);
+    }
+    .intro-mid {
+        font-size: clamp(1.2rem, 6vw, 2.8rem);
+        font-weight: 800;
+        letter-spacing: .2em;
+        color: #8d0000;
+        font-family: "Georgia", "Songti SC", serif;
+        text-shadow: 0 0 8px #5a0000, 0 0 26px #2a0000;
+        animation: bloodIn 2.1s ease var(--in) both;
+    }
+    .intro-help {
+        font-size: clamp(1.1rem, 5vw, 2.4rem);
+        font-weight: 700;
+        letter-spacing: .1em;
+        color: #f4f4f4;
+        text-shadow: 0 0 10px rgba(255,255,255,.75), 0 0 28px rgba(255,255,255,.35);
+        animation: whiteIn 1.2s ease var(--in) both, whiteFlicker 1.7s steps(2, end) infinite calc(var(--in) + 1.2s);
+    }
+    .intro-line > span {
+        display: inline-block;
+        position: relative;
+        transform: rotate(var(--rot, 0deg)) translateY(var(--oy, 0px)) skewX(var(--sk, 0deg));
+    }
+    /* 血迹：从每个字底边挂下来，长短不一 */
+    .intro-big > span::after,
+    .intro-mid > span::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 88%;
+        width: var(--dw, 3px);
+        height: var(--dh, 18px);
+        border-radius: 0 0 40% 40%;
+        background: linear-gradient(180deg, #b30000 0%, #7a0000 55%, rgba(70,0,0,0) 100%);
+        box-shadow: 0 0 6px rgba(180,0,0,.55);
+        transform: translateX(-50%) scaleY(0);
+        transform-origin: top center;
+        animation: dripDown var(--dd, 2.6s) ease-out var(--dl, 2.2s) forwards;
+    }
+    .intro-big > span::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 92%;
+        width: calc(var(--dw, 3px) + 2px);
+        height: calc(var(--dw, 3px) + 2px);
+        border-radius: 50%;
+        background: #a40000;
+        box-shadow: 0 0 8px rgba(180,0,0,.7);
+        transform: translate(-50%, 0) scale(0);
+        animation: dripHead var(--dd, 2.6s) ease-out var(--dl, 2.2s) forwards;
+    }
+    @keyframes dripDown { to { transform: translateX(-50%) scaleY(1); } }
+    @keyframes dripHead { to { transform: translate(-50%, calc(var(--dh, 18px) * .86)) scale(1); } }
+    @keyframes introGlow { to { opacity: 1; } }
+    @keyframes bloodIn {
+        0% { opacity: 0; transform: scale(1.06); filter: blur(8px); }
+        18% { opacity: .9; filter: blur(0); }
+        22% { opacity: .15; }
+        30% { opacity: .95; }
+        34% { opacity: .25; transform: scale(1); }
+        100% { opacity: 1; transform: scale(1); filter: blur(0); }
+    }
+    @keyframes whiteIn {
+        0% { opacity: 0; transform: translateY(6px); filter: blur(4px); }
+        35% { opacity: .9; }
+        50% { opacity: .1; }
+        63% { opacity: 1; transform: translateY(0); filter: blur(0); }
+        70% { opacity: .2; }
+        100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+    }
+    @keyframes bloodPulse {
+        0%, 100% { text-shadow: 0 0 6px #7a0000, 0 0 22px #3a0000; opacity: 1; }
+        45% { text-shadow: 0 0 12px #b00000, 0 0 40px #5a0000; opacity: .86; }
+        55% { text-shadow: 0 0 3px #500000, 0 0 12px #250000; opacity: 1; }
+    }
+    @keyframes whiteFlicker {
+        0%, 100% { opacity: 1; }
+        6% { opacity: .15; }
+        9% { opacity: 1; }
+        48% { opacity: .8; }
+        50% { opacity: .05; }
+        52% { opacity: 1; }
+        87% { opacity: .3; }
+    }
+    .intro-line.scatter { animation: scatterOut .95s ease-in forwards !important; }
+    @keyframes scatterOut {
+        0% { opacity: 1; transform: translate(0, 0) scale(1); filter: blur(0); }
+        35% { opacity: .9; transform: translate(var(--dx, 0), calc(var(--dy, 0) * .4)) scale(1.04); }
+        100% { opacity: 0; transform: translate(var(--dx, 0), var(--dy, 0)) scale(1.25); filter: blur(10px); }
+    }
+    #intro.fadeout { animation: introOut .9s ease forwards; }
+    @keyframes introOut { to { opacity: 0; visibility: hidden; } }
+
+    /* ---------- 主界面 ---------- */
+    #main {
+        min-height: 100vh;
+        padding: 2.4rem 1.1rem 4rem;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1.6rem;
+    }
+    .head {
+        width: 100%; max-width: 820px;
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 1rem; flex-wrap: wrap;
+    }
+    .brand {
+        font-family: "Georgia", "Times New Roman", "Songti SC", serif;
+        font-size: 1.5rem; font-weight: 900;
+        letter-spacing: 0.18em;
+        color: var(--blood-bright);
+        text-shadow: 0 0 8px rgba(164, 0, 0, .75);
+    }
+    .head-sub { font-size: .78rem; color: var(--dim); letter-spacing: .18em; }
+
+    .toolbar { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: .8rem; }
+    .search-wrap { display: flex; gap: .6rem; }
+    .search-wrap input {
+        flex: 1; min-width: 0;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        color: var(--ink);
+        padding: .85rem .9rem;
+        font-family: inherit; font-size: .95rem; letter-spacing: .06em;
+        outline: none;
+        transition: border-color .2s;
+    }
+    .search-wrap input:focus { border-color: var(--blood); box-shadow: 0 0 0 1px rgba(164,0,0,.35); }
+    .search-wrap input::placeholder { color: #3f444b; }
+
+    .btn {
+        background: transparent;
+        border: 1px solid var(--blood);
+        color: #e6c7c7;
+        padding: .8rem 1.2rem;
+        font-family: inherit; font-size: .9rem; letter-spacing: .12em;
+        cursor: pointer;
+        border-radius: 2px;
+        transition: background .2s, color .2s, box-shadow .2s;
+    }
+    .btn:hover { background: rgba(164, 0, 0, .22); color: #fff; box-shadow: 0 0 16px rgba(164,0,0,.35); }
+    .btn:active { transform: translateY(1px); }
+    .btn-ghost { border-color: #2a2d32; color: var(--dim); }
+    .btn-ghost:hover { background: rgba(255,255,255,.04); color: #aaa; box-shadow: none; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+    .list { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 1rem; }
+    .status {
+        width: 100%; max-width: 820px;
+        color: var(--dim); font-size: .82rem; letter-spacing: .1em;
+        text-align: center; padding: 1.2rem 0;
+    }
+    .status.is-err { color: var(--blood-bright); }
+
+    .card {
+        position: relative;
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, #070707 0%, #030303 100%);
+        padding: 1.15rem 1.2rem 1.3rem;
+        border-radius: 2px;
+        animation: cardIn .5s ease both;
+        transition: border-color .25s, box-shadow .25s;
+    }
+    .card:hover { border-color: #3a0f0f; box-shadow: 0 0 22px rgba(164,0,0,.12); }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .card::before {
+        content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+        background: var(--blood);
+        opacity: .55;
+    }
+    .card-top {
+        display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap;
+        padding-bottom: .7rem;
+        border-bottom: 1px dashed #171717;
+    }
+    .card-level { color: var(--blood-bright); font-size: .95rem; letter-spacing: .08em; font-weight: 700; }
+    .card-name {
+        color: #f1f1f1; font-size: 1.12rem; font-weight: 700; letter-spacing: .08em;
+        font-family: "Georgia", "Songti SC", serif;
+    }
+    .card-right { margin-left: auto; color: var(--dim); font-size: .72rem; letter-spacing: .08em; }
+
+    .card-stats {
+        display: flex; flex-wrap: wrap; gap: .55rem .9rem;
+        padding: .8rem 0 .9rem;
+    }
+    .stat { display: inline-flex; align-items: baseline; gap: .4rem; font-size: .82rem; letter-spacing: .06em; }
+    .stat b { color: var(--blood-bright); font-weight: 800; font-size: .95rem; }
+    .stat.is-bad b { color: #ff6b6b; }
+    .stat.is-ok b { color: #cfcfcf; }
+
+    .card-body { color: var(--ink); font-size: .9rem; line-height: 1.8; letter-spacing: .04em; white-space: pre-wrap; word-break: break-word; }
+    .card-meta { margin-top: .8rem; color: #40454c; font-size: .7rem; letter-spacing: .08em; }
+
+    /* ---------- 上传 ---------- */
+    .upload-section { width: 100%; max-width: 820px; }
+    .upload-toggle {
+        width: 100%;
+        display: flex; align-items: center; justify-content: space-between;
+        background: #050505; border: 1px solid #1d1010; border-radius: 2px;
+        padding: .85rem 1rem; cursor: pointer; color: #b89e9e;
+        font-family: inherit; font-size: .85rem; letter-spacing: .14em;
+    }
+    .upload-toggle:hover { border-color: var(--blood); color: #e9d2d2; }
+
+    .form {
+        margin-top: .7rem;
+        border: 1px solid var(--line); border-radius: 2px;
+        background: var(--panel);
+        padding: 1.1rem 1rem 1.2rem;
+        display: flex; flex-direction: column; gap: .9rem;
+    }
+    .form[hidden] { display: none; }
+    .field { display: flex; flex-direction: column; gap: .35rem; }
+    .field label { color: var(--dim); font-size: .74rem; letter-spacing: .14em; }
+    .field input, .field select, .field textarea {
+        width: 100%;
+        background: #000;
+        border: 1px solid #1f1f1f;
+        border-radius: 2px;
+        color: var(--ink);
+        padding: .7rem .8rem;
+        font-family: inherit; font-size: .88rem; letter-spacing: .05em;
+        outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--blood); }
+    .field textarea { min-height: 110px; resize: vertical; line-height: 1.7; }
+    .field select option { background: #0a0a0a; color: var(--ink); }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+    .form-foot { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
+    .form-msg { font-size: .78rem; letter-spacing: .06em; color: var(--dim); }
+    .form-msg.is-err { color: var(--blood-bright); }
+    .form-msg.is-ok { color: #9be29b; }
+    .hint-line { color: #3d4249; font-size: .7rem; line-height: 1.7; letter-spacing: .05em; }
+
+    .toast {
+        position: fixed; left: 50%; bottom: 1.6rem; transform: translateX(-50%) translateY(20px);
+        background: #140000; border: 1px solid var(--blood); color: #ffd9d9;
+        padding: .7rem 1.2rem; font-size: .82rem; letter-spacing: .08em;
+        border-radius: 2px; opacity: 0; pointer-events: none;
+        transition: opacity .3s, transform .3s; z-index: 200;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .noise {
+        position: fixed; inset: 0; pointer-events: none; z-index: 5; opacity: .035;
+        background-image: repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 3px);
+    }
+    .vignette {
+        position: fixed; inset: 0; pointer-events: none; z-index: 4;
+        background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.75) 100%);
+    }
+
+    @media (max-width: 520px) {
+        #main { padding: 1.6rem .8rem 3rem; }
+        .form-row { grid-template-columns: 1fr; }
+        .card-name { font-size: 1rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+</style>
+</head>
+<body>
+
+<div id="intro" aria-hidden="true"></div>
+
+<div class="vignette"></div>
+<div class="noise"></div>
+
+<div id="main">
+    <div class="head">
+        <div>
+            <div class="brand">CLASSROOM</div>
+            <div class="head-sub">RECORDED LEVELS</div>
+        </div>
+        <a class="btn btn-ghost" href="content.html">返回</a>
+    </div>
+
+    <div class="toolbar">
+        <div class="search-wrap">
+            <input id="search" type="search" placeholder="搜索 Level 编号或名称…" autocomplete="off" spellcheck="false">
+            <button class="btn btn-ghost" id="search-clear" type="button">清空</button>
+        </div>
+    </div>
+
+    <div class="upload-section">
+        <button class="upload-toggle" id="upload-toggle" type="button">
+            <span>＋ 上传一个新的样本</span>
+            <span id="upload-toggle-arrow">▸</span>
+        </button>
+        <form class="form" id="upload-form" hidden>
+            <div class="form-row">
+                <div class="field">
+                    <label for="f-level">LEVEL 编号</label>
+                    <input id="f-level" type="text" inputmode="numeric" placeholder="例如 0 或 12" maxlength="6" autocomplete="off">
+                </div>
+                <div class="field">
+                    <label for="f-name">LEVEL 名称</label>
+                    <input id="f-name" type="text" placeholder="这个层级叫什么" maxlength="40" autocomplete="off">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="field">
+                    <label for="f-survive">生存难度 等级（1 ~ 5）</label>
+                    <select id="f-survive"></select>
+                </div>
+                <div class="field">
+                    <label for="f-safe">安全状况</label>
+                    <select id="f-safe"></select>
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="field">
+                    <label for="f-stable">稳定状况</label>
+                    <select id="f-stable"></select>
+                </div>
+                <div class="field">
+                    <label for="f-entity">实体数量</label>
+                    <select id="f-entity"></select>
+                </div>
+            </div>
+            <div class="field">
+                <label for="f-desc">正文描述</label>
+                <textarea id="f-desc" placeholder="写点让人后背发凉的东西……" maxlength="2000"></textarea>
+            </div>
+            <div class="form-foot">
+                <button class="btn" id="f-submit" type="submit">提交记录</button>
+                <span class="form-msg" id="f-msg"></span>
+            </div>
+            <div class="hint-line">提交后会写入 CLASSROOM 数据库，所有人都能看到。</div>
+        </form>
+    </div>
+
+    <div class="list" id="list"></div>
+    <div class="status" id="status">正在读取记录…</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+    'use strict';
+
+    var TWIKOO_ENV = 'https://twikoo.btzx2027class3.dpdns.org';
+    var BOARD_PATH = '/classroom';
+    var TAG_HEAD = '#LEVEL#';
+    var TAG_TAIL = '#END#';
+
+    // ===== 选项定义（必须和解析用的关键词保持一致） =====
+    var SURVIVE = ['1', '2', '3', '4', '5'];
+    var DANGER = ['0', '1', '2', '3', '4', '5'];
+    var SAFE = ['安全', '不安全'];
+    var STABLE = ['稳定', '不稳定'];
+    var ENTITY = ['实体绝迹', '极少量实体', '少量实体', '大量实体'];
+
+    // ===== 小工具 =====
+    function $(id) { return document.getElementById(id); }
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function toast(msg, bad) {
+        var el = $('toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.style.borderColor = bad ? '#a40000' : '#3a5a3a';
+        el.style.color = bad ? '#ffd9d9' : '#d6f0d6';
+        el.classList.add('show');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(function () { el.classList.remove('show'); }, 2600);
+    }
+
+    // ===== 开场动画（每次进入随机生成血字） =====
+    var INTRO_WORDS = [
+        'CLASSROOM', 'STAY HERE', 'HELP！',  'RUN',
+        'SHE IS WATCHING',
+        'BEHIND YOU'
+	];
+
+    function shuffle(a) {
+        var i, j, t;
+        for (i = a.length - 1; i > 0; i--) {
+            j = Math.floor(Math.random() * (i + 1));
+            t = a[i]; a[i] = a[j]; a[j] = t;
+        }
+        return a;
+    }
+
+    function randRange(a, b) { return a + Math.random() * (b - a); }
+
+    // 把一个词拆成单字 span，逐字随机歪斜 / 上下错位 / 血滴长短
+    function buildLine(text, kind) {
+        var line = document.createElement('div');
+        line.className = 'intro-line ' + kind;
+        var html = '';
+        for (var i = 0; i < text.length; i++) {
+            var ch = text.charAt(i);
+            if (ch === ' ') { html += '<span style="width:.45em">&nbsp;</span>'; continue; }
+            var style = '--rot:' + randRange(-11, 11).toFixed(1) + 'deg;' +
+                        '--oy:' + randRange(-8, 8).toFixed(1) + 'px;' +
+                        '--sk:' + randRange(-9, 9).toFixed(1) + 'deg;' +
+                        '--dw:' + randRange(2, 5).toFixed(1) + 'px;' +
+                        '--dh:' + randRange(10, 46).toFixed(0) + 'px;' +
+                        '--dd:' + randRange(1.6, 4.2).toFixed(2) + 's;' +
+                        '--dl:' + randRange(.9, 2.6).toFixed(2) + 's;';
+            html += '<span style="' + style + '">' + ch + '</span>';
+        }
+        line.innerHTML = html;
+        return line;
+    }
+
+    function runIntro() {
+        var intro = $('intro');
+        if (!intro) return;
+
+        var count = 3 + Math.floor(Math.random() * 4);           // 3 ~ 6 行
+        var words = shuffle(INTRO_WORDS.slice()).slice(0, count);
+        var lines = [];
+
+        // 把画面切成网格，随机挑格子放，避免互相压住
+        var cols = 3, rows = Math.max(2, Math.ceil(count / 3));
+        var cells = shuffle((function () {
+            var a = [];
+            for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) a.push([c, r]);
+            return a;
+        })());
+
+        var maxIn = 0;
+        for (var i = 0; i < words.length; i++) {
+            var s = cells[i % cells.length];
+            var kind = i === 0 ? 'intro-big'
+                : (Math.random() < 0.28 ? 'intro-help' : 'intro-mid');
+            var line = buildLine(words[i], kind);
+
+            var left = (s[0] + 0.5) / cols * 100 + randRange(-5, 5);
+            var top = (s[1] + 0.5) / rows * 100 + randRange(-6, 6);
+            line.style.left = Math.min(70, Math.max(6, left)) + '%';
+            line.style.top = Math.min(94, Math.max(4, top)) + '%';
+            line.style.transform = 'translate(-50%, -50%)';
+
+            var delay = randRange(.1, 2.6);
+            maxIn = Math.max(maxIn, delay);
+            line.style.setProperty('--in', delay.toFixed(2) + 's');
+
+            intro.appendChild(line);
+            lines.push(line);
+        }
+
+        // 每行给一个随机飞散方向
+        lines.forEach(function (el) {
+            el.style.setProperty('--dx', (Math.random() * 2 - 1) * 260 + 'px');
+            el.style.setProperty('--dy', (Math.random() * 2 - 1) * 180 + 'px');
+        });
+
+        var holdAt = (maxIn + 2.2) * 1000;
+        setTimeout(function () {
+            lines.forEach(function (el) { el.classList.add('scatter'); });
+            setTimeout(function () {
+                intro.classList.add('fadeout');
+                setTimeout(function () {
+                    if (intro.parentNode) intro.parentNode.removeChild(intro);
+                }, 900);
+            }, 700);
+        }, holdAt);
+    }
+
+    // ===== 编码 / 解析 =====
+    // 中文字段名换成 ASCII，避免 Twikoo 的敏感词/编码处理把内容弄坏
+    var F_LEVEL = 'lv', F_NAME = 'nm', F_SURVIVE = 'sv', F_DANGER = 'dg',
+        F_SAFE = 'sf', F_STABLE = 'st', F_ENTITY = 'en', F_DESC = 'ds';
+
+    function encodeLevel(o) {
+        var val = function (v) { return String(v == null ? '' : v).replace(/\|/g, '／').replace(/\r?\n/g, '\\n'); };
+        // 生存难度数字与等级同源：保留旧字段，值跟等级一致
+        return TAG_HEAD +
+            F_LEVEL + ':' + val(o.level) + '||' +
+            F_NAME + ':' + val(o.name) + '||' +
+            F_SURVIVE + ':' + val(o.survive) + '||' +
+            F_DANGER + ':' + val(o.survive) + '||' +
+            F_SAFE + ':' + val(o.safe) + '||' +
+            F_STABLE + ':' + val(o.stable) + '||' +
+            F_ENTITY + ':' + val(o.entity) + '||' +
+            F_DESC + ':' + val(o.desc) +
+            TAG_TAIL;
+    }
+
+    function decodeLevel(raw) {
+        var s = String(raw || '');
+        var a = s.indexOf(TAG_HEAD), b = s.indexOf(TAG_TAIL);
+        if (a < 0 || b < 0 || b < a) return null;
+        var body = s.slice(a + TAG_HEAD.length, b);
+        var map = {};
+        body.split('||').forEach(function (part) {
+            var i = part.indexOf(':');
+            if (i < 0) return;
+            map[part.slice(0, i).trim()] = part.slice(i + 1);
+        });
+        function pick(k, def) { return map[k] == null ? def : String(map[k]); }
+
+        var level = pick(F_LEVEL, '');
+        var name = pick(F_NAME, '');
+        var survive = pick(F_SURVIVE, '1');
+        var danger = pick(F_DANGER, '0');
+        var safe = pick(F_SAFE, '安全');
+        var stable = pick(F_STABLE, '稳定');
+        var entity = pick(F_ENTITY, '实体绝迹');
+        var desc = pick(F_DESC, '').replace(/\\n/g, '\n');
+
+        // 容错：值不在选项里时归到最近的合法值
+        if (SURVIVE.indexOf(survive) < 0) survive = '1';
+        if (DANGER.indexOf(danger) < 0) danger = '0';
+        if (SAFE.indexOf(safe) < 0) safe = '安全';
+        if (STABLE.indexOf(stable) < 0) stable = '稳定';
+        if (ENTITY.indexOf(entity) < 0) entity = '实体绝迹';
+
+        return {
+            level: level, name: name, survive: survive, danger: danger,
+            safe: safe, stable: stable, entity: entity, desc: desc
+        };
+    }
+
+    // ===== 与 Twikoo 通信 =====
+    function postJSON(path, payload) {
+        return fetch(TWIKOO_ENV + '/' + path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function (r) {
+            return r.text().then(function (t) {
+                var data = null;
+                try { data = JSON.parse(t); } catch (e) { data = null; }
+                if (!data) throw new Error('服务器返回了无法解析的内容');
+                return data;
+            });
+        });
+    }
+
+    // 把 /classroom 这个 url 下的评论全部翻页取回
+    function fetchAllFloors() {
+        var floors = [];
+        function loop(page) {
+            return postJSON('', {
+                event: 'COMMENT_GET',
+                url: BOARD_PATH,
+                page: page,
+                pageSize: 50,
+                flat: ['comment'],
+                envId: TWIKOO_ENV
+            }).then(function (data) {
+                if (data.code && data.code !== 0) throw new Error(data.message || '读取失败');
+                var rows = Array.isArray(data.data) ? data.data : [];
+                floors = floors.concat(rows);
+                if (data.more && rows.length && page < 40) return loop(page + 1);
+                return floors;
+            });
+        }
+        return loop(1);
+    }
+
+    // ===== 渲染 =====
+    var allLevels = [];
+    var searchTimer = null;
+
+    function render(list) {
+        var box = $('list'), status = $('status');
+        if (!box) return;
+        if (!list.length) {
+            box.innerHTML = '';
+            status.className = 'status';
+            status.textContent = allLevels.length ? '没有找到匹配的层级。' : '还没有任何记录。相信你眼前所见的一切。';
+            return;
+        }
+        status.className = 'status';
+        status.textContent = '共 ' + list.length + ' 条记录';
+        box.innerHTML = list.map(function (o) {
+            var safeCls = o.safe === '不安全' ? ' is-bad' : ' is-ok';
+            var stableCls = o.stable === '不稳定' ? ' is-bad' : ' is-ok';
+            return '<article class="card">' +
+                '<div class="card-top">' +
+                    '<span class="card-level">Level ' + esc(o.level) + '</span>' +
+                    '<span class="card-name">' + esc(o.name || '未知层级') + '</span>' +
+                    '<span class="card-right">生存难度 等级 ' + esc(o.survive) + '</span>' +
+                '</div>' +
+                '<div class="card-stats">' +
+                    '<span class="stat' + safeCls + '"><b>' + esc(o.safe) + '</b></span>' +
+                    '<span class="stat' + stableCls + '"><b>' + esc(o.stable) + '</b></span>' +
+                    '<span class="stat"><b>' + esc(o.entity) + '</b></span>' +
+                '</div>' +
+                (o.desc ? '<div class="card-body">' + esc(o.desc) + '</div>' : '') +
+            '</article>';
+        }).join('');
+    }
+
+    function applySearch() {
+        var q = String(($('search') && $('search').value) || '').trim().toLowerCase();
+        if (!q) { render(allLevels); return; }
+        var hit = allLevels.filter(function (o) {
+            return String(o.level).toLowerCase().indexOf(q) >= 0 ||
+                String(o.name).toLowerCase().indexOf(q) >= 0 ||
+                ('level ' + o.level).indexOf(q) >= 0;
+        });
+        render(hit);
+    }
+
+    function loadLevels() {
+        var status = $('status');
+        if (status) status.textContent = '正在读取记录…';
+        return fetchAllFloors().then(function (floors) {
+            var levels = [];
+            floors.forEach(function (c) {
+                var o = decodeLevel(c && c.comment);
+                if (o) levels.push(o);
+            });
+            allLevels = levels;
+            applySearch();
+        }).catch(function (e) {
+            if (status) {
+                status.className = 'status is-err';
+                status.textContent = '读取失败：' + (e.message || '网络错误');
+            }
+            throw e;
+        });
+    }
+
+    // ===== 上传表单 =====
+    function fillSelect(id, list, options) {
+        var sel = $(id);
+        if (!sel) return;
+        sel.innerHTML = list.map(function (v) {
+            return '<option value="' + esc(v) + '">' + esc((options && options.prefix ? options.prefix : '') + v) + '</option>';
+        }).join('');
+    }
+
+    function setFormMsg(t, cls) {
+        var el = $('f-msg');
+        if (!el) return;
+        el.textContent = t || '';
+        el.className = 'form-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function getAuthToken() {
+        try { return localStorage.getItem('class3_auth_token') || ''; } catch (e) { return ''; }
+    }
+    function getAuthNick() {
+        try { return localStorage.getItem('class3_nick') || localStorage.getItem('class3_auth_email') || ''; } catch (e) { return ''; }
+    }
+    function getAuthEmail() {
+        try { return localStorage.getItem('class3_auth_email') || ''; } catch (e) { return ''; }
+    }
+
+    function submitForm(e) {
+        if (e && e.preventDefault) e.preventDefault();
+        var level = String(($('f-level') && $('f-level').value) || '').trim();
+        var name = String(($('f-name') && $('f-name').value) || '').trim();
+        var survive = $('f-survive').value;
+        var safe = $('f-safe').value;
+        var stable = $('f-stable').value;
+        var entity = $('f-entity').value;
+        var desc = String(($('f-desc') && $('f-desc').value) || '').trim();
+
+        if (!/^\d{1,4}$/.test(level)) { setFormMsg('Level 编号只能填数字（0 ~ 9999）。', 'is-err'); return; }
+        if (!name) { setFormMsg('请填写这个 Level 的名称。', 'is-err'); return; }
+
+        var token = getAuthToken();
+        var nick = getAuthNick() || '匿名记录者';
+        var mail = getAuthEmail();
+
+        var payload = {
+            event: 'COMMENT_SUBMIT',
+            envId: TWIKOO_ENV,
+            path: BOARD_PATH,
+            url: BOARD_PATH,
+            href: location.href,
+            nick: nick,
+            mail: mail,
+            link: '',
+            ua: navigator.userAgent,
+            comment: encodeLevel({ level: level, name: name, survive: survive, safe: safe, stable: stable, entity: entity, desc: desc }),
+            pid: '',
+            rid: ''
+        };
+        if (token) payload.token = token;
+
+        var btn = $('f-submit');
+        if (btn) btn.disabled = true;
+        setFormMsg('正在写入数据库…', '');
+
+        postJSON('', payload).then(function (data) {
+            if (btn) btn.disabled = false;
+            if (data.code && data.code !== 0) {
+                var m = data.message || '提交失败';
+                if (/登录|token|过期/i.test(m)) m += '（请先在留言板登录后再上传）';
+                setFormMsg(m, 'is-err');
+                return;
+            }
+            setFormMsg('已记录。', 'is-ok');
+            toast('Level ' + level + ' 已写入数据库');
+            if ($('f-level')) $('f-level').value = '';
+            if ($('f-name')) $('f-name').value = '';
+            if ($('f-desc')) $('f-desc').value = '';
+            loadLevels();
+        }).catch(function (err) {
+            if (btn) btn.disabled = false;
+            setFormMsg('提交失败：' + (err.message || '网络错误'), 'is-err');
+        });
+    }
+
+    // ===== 启动 =====
+    function boot() {
+        runIntro();
+
+        fillSelect('f-survive', SURVIVE);
+        fillSelect('f-danger', DANGER);
+        fillSelect('f-safe', SAFE);
+        fillSelect('f-stable', STABLE);
+        fillSelect('f-entity', ENTITY);
+
+        var search = $('search');
+        if (search) {
+            search.addEventListener('input', function () {
+                clearTimeout(searchTimer);
+                searchTimer = setTimeout(applySearch, 140);
+            });
+        }
+        var clearBtn = $('search-clear');
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+                if (search) { search.value = ''; search.focus(); }
+                applySearch();
+            });
+        }
+
+        var toggle = $('upload-toggle');
+        var form = $('upload-form');
+        var arrow = $('upload-toggle-arrow');
+        if (toggle && form) {
+            toggle.addEventListener('click', function () {
+                var open = form.hidden;
+                form.hidden = !open;
+                if (arrow) arrow.textContent = open ? '▾' : '▸';
+            });
+        }
+        if (form) form.addEventListener('submit', submitForm);
+
+        loadLevels().catch(function () {});
+    }
+
+    if (document.body) boot();
+    else document.addEventListener('DOMContentLoaded', boot);
+})();
+</script>
+</body>
+</html>
