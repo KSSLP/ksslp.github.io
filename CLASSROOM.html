@@ -218,6 +218,8 @@
         border-radius: 2px;
         animation: cardIn .5s ease both;
         transition: border-color .25s, box-shadow .25s;
+        cursor: pointer;
+        overflow: hidden;
     }
     .card:hover { border-color: #3a0f0f; box-shadow: 0 0 22px rgba(164,0,0,.12); }
     @keyframes cardIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
@@ -225,6 +227,29 @@
         content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
         background: var(--blood);
         opacity: .55;
+        z-index: 2;
+    }
+    /* 封面图：铺在卡片底部，压暗成背景，不挡文字 */
+    .card-cover {
+        position: absolute; inset: 0;
+        width: 100%; height: 100%;
+        object-fit: cover;
+        opacity: .38;
+        filter: grayscale(.55) contrast(1.2) brightness(.8);
+        z-index: 0;
+        transition: transform .5s ease, opacity .3s;
+        border: 0;
+    }
+    .card:hover .card-cover { transform: scale(1.04); opacity: .5; }
+    .card > *:not(.card-cover) { position: relative; z-index: 2; }
+    .card.has-cover::after {
+        content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+        background: linear-gradient(180deg, rgba(0,0,0,.22) 0%, rgba(0,0,0,.62) 100%);
+    }
+    .card-detail-hint {
+        margin-top: .75rem; padding-top: .55rem;
+        border-top: 1px dashed #171717;
+        color: #4a4f56; font-size: .68rem; letter-spacing: .12em;
     }
     .card-top {
         display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap;
@@ -290,6 +315,31 @@
     .form-msg.is-err { color: var(--blood-bright); }
     .form-msg.is-ok { color: #9be29b; }
     .hint-line { color: #3d4249; font-size: .7rem; line-height: 1.7; letter-spacing: .05em; }
+    .upload-thumbs { display: flex; flex-wrap: wrap; gap: .7rem; }
+    .up-thumb {
+        position: relative;
+        border: 1px solid #1f1f1f; border-radius: 2px; overflow: hidden;
+        background: #000; line-height: 0;
+    }
+    .up-thumb img { width: 96px; height: 72px; object-fit: cover; display: block; opacity: .9; }
+    .up-thumb-x {
+        position: absolute; top: 2px; right: 2px;
+        width: 20px; height: 20px; padding: 0; line-height: 18px;
+        background: rgba(0,0,0,.7); border: 1px solid #3a0f0f; color: #e6c7c7;
+        font-size: 14px; cursor: pointer;
+    }
+    .up-thumb-x:hover { background: #7a0000; color: #fff; }
+    .up-thumb-bar {
+        position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: #1a1a1a;
+    }
+    .up-thumb-bar i { display: block; height: 100%; background: var(--blood-bright); }
+    .up-thumb.is-uploading img { opacity: .45; }
+    .up-thumb-err {
+        position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+        background: rgba(20,0,0,.8); color: #ff8a8a; font-size: .66rem; letter-spacing: .05em;
+        line-height: 1.4; text-align: center; padding: 2px;
+    }
+    .upload-note { color: #4a4f56; font-size: .68rem; line-height: 1.7; letter-spacing: .04em; }
 
     .toast {
         position: fixed; left: 50%; bottom: 1.6rem; transform: translateX(-50%) translateY(20px);
@@ -308,6 +358,114 @@
         position: fixed; inset: 0; pointer-events: none; z-index: 4;
         background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.75) 100%);
     }
+
+    /* ---------- 层级详情弹层 ---------- */
+    .sheet {
+        position: fixed; inset: 0; z-index: 300;
+        background: rgba(0, 0, 0, .86);
+        display: flex; align-items: flex-start; justify-content: center;
+        padding: 3.2rem 1rem 3rem;
+        overflow-y: auto;
+    }
+    .sheet[hidden] { display: none; }
+    .sheet-inner {
+        width: 100%; max-width: 760px;
+        position: relative;
+        border: 1px solid #1f1f1f; border-radius: 2px;
+        background: #050505;
+        padding: 1.4rem 1.3rem 1.6rem;
+        animation: cardIn .35s ease both;
+    }
+    .sheet-head {
+        display: flex; align-items: baseline; gap: .75rem; flex-wrap: wrap;
+        padding-bottom: .8rem; border-bottom: 1px solid #1a0000;
+    }
+    .sheet-level { color: var(--blood-bright); font-size: 1.05rem; letter-spacing: .08em; font-weight: 700; }
+    .sheet-name {
+        color: #f1f1f1; font-size: 1.45rem; font-weight: 700; letter-spacing: .08em;
+        font-family: "Georgia", "Songti SC", serif;
+    }
+    .sheet-close {
+        margin-left: auto; background: transparent; border: 1px solid #3a0f0f;
+        color: #c99; padding: .35rem .7rem; font-family: inherit; font-size: .78rem;
+        letter-spacing: .1em; cursor: pointer; border-radius: 2px;
+    }
+    .sheet-close:hover { background: #2a0000; color: #fff; }
+    .sheet-cover {
+        margin-top: .85rem; border: 1px solid #1b1b1b; border-radius: 2px;
+        overflow: hidden; background: #000; line-height: 0;
+    }
+    .sheet-cover img { width: 100%; max-height: 340px; object-fit: cover; display: block; }
+    .sheet-stats {
+        display: flex; flex-wrap: wrap; gap: .55rem .9rem;
+        padding: .75rem 0 .85rem;
+        color: var(--dim); font-size: .8rem;
+    }
+    .sheet-stats b { color: var(--blood-bright); margin-left: .35rem; }
+    .sheet-stats .is-bad b { color: #ff6b6b; }
+    .sheet-body { color: var(--ink); font-size: .92rem; line-height: 1.85; letter-spacing: .04em; white-space: pre-wrap; word-break: break-word; }
+    .sheet-gallery-title {
+        margin-top: 1.4rem; padding-bottom: .5rem; border-bottom: 1px dashed #171717;
+        display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap;
+        color: var(--dim); font-size: .76rem; letter-spacing: .12em;
+    }
+    .sheet-gallery {
+        margin-top: .85rem;
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: .7rem;
+    }
+    .sheet-gallery:empty { display: none; }
+    .sheet-gallery:empty + .sheet-gallery-empty { display: block; }
+    .sheet-gallery-empty { display: none; margin-top: .8rem; color: #3f444b; font-size: .76rem; letter-spacing: .1em; }
+    .sheet-ph {
+        position: relative; display: block;
+        border: 1px solid #1b1b1b; border-radius: 2px; overflow: hidden;
+        background: #000; line-height: 0;
+        cursor: pointer;
+    }
+    .sheet-ph img {
+        width: 100%; height: 112px; object-fit: cover; display: block;
+        filter: contrast(1.08) brightness(.92);
+        transition: transform .45s ease;
+    }
+    .sheet-ph:hover img { transform: scale(1.06); }
+    .sheet-ph-badge {
+        position: absolute; left: 4px; top: 4px; z-index: 2;
+        background: rgba(0,0,0,.72); border: 1px solid #3a0f0f; color: #e0b0b0;
+        font-size: .6rem; letter-spacing: .08em; padding: .1rem .35rem; line-height: 1.4;
+    }
+    .sheet-ph-x {
+        position: absolute; right: 4px; top: 4px; z-index: 2;
+        width: 20px; height: 20px; padding: 0;
+        background: rgba(0,0,0,.7); border: 1px solid #3a0f0f;
+        color: #e6c7c7; font-size: 14px; line-height: 18px; cursor: pointer;
+        opacity: 0; transition: opacity .2s;
+    }
+    .sheet-ph:hover .sheet-ph-x { opacity: 1; }
+    .sheet-ph-x:hover { background: #7a0000; color: #fff; }
+    .sheet-upload {
+        margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed #171717;
+        display: flex; flex-direction: column; gap: .6rem;
+    }
+    .sheet-upload-row { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+    .file-label {
+        display: inline-block; cursor: pointer;
+        border: 1px solid var(--blood); color: #e6c7c7; border-radius: 2px;
+        padding: .6rem 1rem; font-size: .82rem; letter-spacing: .1em;
+        transition: background .2s, color .2s;
+    }
+    .file-label:hover { background: rgba(164,0,0,.22); color: #fff; }
+    .file-label input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+    .sheet-msg { font-size: .76rem; letter-spacing: .06em; color: var(--dim); }
+    .sheet-msg.is-err { color: var(--blood-bright); }
+    .sheet-msg.is-ok { color: #9be29b; }
+    .img-viewer {
+        position: fixed; inset: 0; z-index: 400;
+        background: rgba(0, 0, 0, .94);
+        display: flex; align-items: center; justify-content: center;
+        padding: 1.2rem; cursor: zoom-out;
+    }
+    .img-viewer img { max-width: 100%; max-height: 100%; object-fit: contain; border: 1px solid #1a0000; }
 
     @media (max-width: 520px) {
         #main { padding: 1.6rem .8rem 3rem; }
@@ -382,6 +540,15 @@
                 <label for="f-desc">正文描述</label>
                 <textarea id="f-desc" placeholder="写点让人后背发凉的东西……" maxlength="2000"></textarea>
             </div>
+            <div class="field">
+                <label>封面图（可选，上传样本时放的第一张图）</label>
+                <div class="upload-note">JPG / PNG / GIF / WebP，单张 ≤ 5MB，最多 1 张。上传样本者放的图就是这个层级的封面；之后别人上传的图会作为展示图，点开该层级查看。</div>
+                <div class="upload-thumbs" id="f-cover-thumbs"></div>
+                <label class="file-label">
+                    <input id="f-cover-file" type="file" accept="image/jpeg,image/png,image/gif,image/webp">
+                    <span>选择封面图</span>
+                </label>
+            </div>
             <div class="form-foot">
                 <button class="btn" id="f-submit" type="submit">提交记录</button>
                 <span class="form-msg" id="f-msg"></span>
@@ -396,14 +563,38 @@
 
 <div class="toast" id="toast"></div>
 
+<div class="sheet" id="sheet" hidden>
+    <div class="sheet-inner" id="sheet-inner"></div>
+</div>
+
 <script>
 (function () {
     'use strict';
 
     var TWIKOO_ENV = 'https://twikoo.btzx2027class3.dpdns.org';
+    var AUTH_API = 'https://auth-api.btzx2027class3.dpdns.org';
     var BOARD_PATH = '/classroom';
     var TAG_HEAD = '#LEVEL#';
     var TAG_TAIL = '#END#';
+    // 展示图记录：#PHOTO#<层级评论id>#<图片地址>
+    var PHOTO_HEAD = '#PHOTO#';
+    var PHOTO_SEP = '#';
+
+    // ===== 图床：和留言板同一套（/api/upload 上传 + /api/image-proxy 显示） =====
+    var UPLOAD_API = AUTH_API + '/api/upload';
+    var IMG_PROXY = AUTH_API + '/api/image-proxy?url=';
+    var IMG_LINK_RE = /^https:\/\/auth-api\.btzx2027class3\.dpdns\.org\/api\/image-proxy\?url=[A-Za-z0-9._~%\/-]+$/;
+    var MAX_IMG_BYTES = 5 * 1024 * 1024;
+    var IMG_TYPES = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1 };
+
+    // 上传接口有的版本只回 url，有的回代理后的 url；两种情况都认
+    function toProxyUrl(rawUrl) {
+        var u = String(rawUrl || '').trim();
+        if (!u) return '';
+        if (IMG_LINK_RE.test(u)) return u;
+        if (/^https:\/\/i\.ibb\.co\/[A-Za-z0-9._\/-]+$/.test(u)) return IMG_PROXY + encodeURIComponent(u);
+        return '';
+    }
 
     // ===== 选项定义（必须和解析用的关键词保持一致） =====
     var SURVIVE = ['1', '2', '3', '4', '5'];
@@ -418,6 +609,16 @@
         return String(s == null ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // Twikoo 返回的 comment 是渲染后的 HTML，先还原实体，保证正文/展示图标记可正确解析
+    function htmlUnescape(s) {
+        return String(s == null ? '' : s)
+            .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+            .replace(/&#x27;/g, "'").replace(/&apos;/g, "'")
+            .replace(/&nbsp;/g, ' ')
+            .replace(/&amp;/g, '&');
     }
 
     function toast(msg, bad) {
@@ -528,11 +729,13 @@
     // ===== 编码 / 解析 =====
     // 中文字段名换成 ASCII，避免 Twikoo 的敏感词/编码处理把内容弄坏
     var F_LEVEL = 'lv', F_NAME = 'nm', F_SURVIVE = 'sv', F_DANGER = 'dg',
-        F_SAFE = 'sf', F_STABLE = 'st', F_ENTITY = 'en', F_DESC = 'ds';
+        F_SAFE = 'sf', F_STABLE = 'st', F_ENTITY = 'en', F_DESC = 'ds',
+        F_COVER = 'cv', F_PHOTOS = 'ph';
 
     function encodeLevel(o) {
         var val = function (v) { return String(v == null ? '' : v).replace(/\|/g, '／').replace(/\r?\n/g, '\\n'); };
-        // 生存难度数字与等级同源：保留旧字段，值跟等级一致
+        // 生存难度数字与等级同源：保留旧字段，值跟等级一致；
+        // 展示图用逗号分隔（地址里不会有逗号），封面单独一个字段
         return TAG_HEAD +
             F_LEVEL + ':' + val(o.level) + '||' +
             F_NAME + ':' + val(o.name) + '||' +
@@ -542,11 +745,13 @@
             F_STABLE + ':' + val(o.stable) + '||' +
             F_ENTITY + ':' + val(o.entity) + '||' +
             F_DESC + ':' + val(o.desc) +
+            (o.cover ? '||' + F_COVER + ':' + val(o.cover) : '') +
+            (o.photos && o.photos.length ? '||' + F_PHOTOS + ':' + val(o.photos.join(',')) : '') +
             TAG_TAIL;
     }
 
     function decodeLevel(raw) {
-        var s = String(raw || '');
+        var s = htmlUnescape(raw);
         var a = s.indexOf(TAG_HEAD), b = s.indexOf(TAG_TAIL);
         if (a < 0 || b < 0 || b < a) return null;
         var body = s.slice(a + TAG_HEAD.length, b);
@@ -574,10 +779,31 @@
         if (STABLE.indexOf(stable) < 0) stable = '稳定';
         if (ENTITY.indexOf(entity) < 0) entity = '实体绝迹';
 
+        var cover = toProxyUrl(pick(F_COVER, ''));
+        var photoRaw = pick(F_PHOTOS, '');
+        var photos = photoRaw ? photoRaw.split(',').map(function (u) { return toProxyUrl(u.trim()); })
+            .filter(function (u) { return u; }) : [];
+
         return {
             level: level, name: name, survive: survive, danger: danger,
-            safe: safe, stable: stable, entity: entity, desc: desc
+            safe: safe, stable: stable, entity: entity, desc: desc,
+            cover: cover, photos: photos
         };
+    }
+
+    // 解析一条展示图记录：#PHOTO#<层级评论id>#<图片地址>
+    function decodePhoto(raw) {
+        var s = htmlUnescape(raw);
+        var a = s.indexOf(PHOTO_HEAD);
+        if (a < 0) return null;
+        var rest = s.slice(a + PHOTO_HEAD.length);
+        var b = rest.indexOf(PHOTO_SEP);
+        if (b < 0) return null;
+        var levelId = rest.slice(0, b);
+        var url = rest.slice(b + 1);
+        var proxied = toProxyUrl(url);
+        if (!levelId || !proxied) return null;
+        return { levelId: levelId, url: proxied };
     }
 
     // ===== 与 Twikoo 通信 =====
@@ -621,10 +847,14 @@
     // ===== 渲染 =====
     var allLevels = [];
     var searchTimer = null;
+    var currentList = [];      // 当前页面上显示的层级（卡片 data-idx 指向它）
+    var sheetState = null;     // { item, id } 当前打开的层级
 
     function render(list) {
         var box = $('list'), status = $('status');
         if (!box) return;
+        currentList = list;
+        box._list = list;
         if (!list.length) {
             box.innerHTML = '';
             status.className = 'status';
@@ -633,10 +863,13 @@
         }
         status.className = 'status';
         status.textContent = '共 ' + list.length + ' 条记录';
-        box.innerHTML = list.map(function (o) {
+        box.innerHTML = list.map(function (o, idx) {
             var safeCls = o.safe === '不安全' ? ' is-bad' : ' is-ok';
             var stableCls = o.stable === '不稳定' ? ' is-bad' : ' is-ok';
-            return '<article class="card">' +
+            var cover = o.cover || '';
+            var photos = o.photos || [];
+            return '<article class="card' + (cover ? ' has-cover' : '') + '" data-idx="' + idx + '">' +
+                (cover ? '<img class="card-cover" src="' + esc(cover) + '" alt="封面" loading="lazy">' : '') +
                 '<div class="card-top">' +
                     '<span class="card-level">Level ' + esc(o.level) + '</span>' +
                     '<span class="card-name">' + esc(o.name || '未知层级') + '</span>' +
@@ -648,6 +881,7 @@
                     '<span class="stat"><b>' + esc(o.entity) + '</b></span>' +
                 '</div>' +
                 (o.desc ? '<div class="card-body">' + esc(o.desc) + '</div>' : '') +
+                '<div class="card-detail-hint">点击查看层级 · 展示图 ' + photos.length + ' 张</div>' +
             '</article>';
         }).join('');
     }
@@ -668,9 +902,23 @@
         if (status) status.textContent = '正在读取记录…';
         return fetchAllFloors().then(function (floors) {
             var levels = [];
+            var byId = {};
             floors.forEach(function (c) {
                 var o = decodeLevel(c && c.comment);
-                if (o) levels.push(o);
+                if (o) {
+                    o.id = (c && (c._id || c.id)) || '';
+                    if (o.id) byId[o.id] = o;
+                    levels.push(o);
+                }
+            });
+            // 展示图单独成条，按标记归并到对应层级（避免重复的层级条目）
+            floors.forEach(function (c) {
+                var p = decodePhoto(c && c.comment);
+                if (!p) return;
+                var o = byId[p.levelId];
+                if (!o) return;
+                if (!o.photos) o.photos = [];
+                if (o.photos.indexOf(p.url) < 0) o.photos.push(p.url);
             });
             allLevels = levels;
             applySearch();
@@ -684,6 +932,127 @@
     }
 
     // ===== 上传表单 =====
+    var pendingCover = null;   // { file, localUrl, url, state:'uploading'|'done'|'error', pct, msg, xhr }
+
+    function fileTooBig(f) {
+        return f.size > MAX_IMG_BYTES;
+    }
+    function badFile(f, label) {
+        if (!IMG_TYPES[String(f.type || '').toLowerCase()]) return '不是支持的图片格式（要 JPG/PNG/GIF/WebP）';
+        if (fileTooBig(f)) return '超过 5MB';
+        if (f.size < 64) return '文件太小，不像图片';
+        return '';
+    }
+
+    function renderCoverThumbs() {
+        var box = $('f-cover-thumbs');
+        if (!box) return;
+        if (!pendingCover) { box.innerHTML = ''; return; }
+        var im = pendingCover;
+        var html = '<div class="up-thumb' + (im.state === 'uploading' ? ' is-uploading' : '') + '">' +
+            '<img src="' + esc(im.localUrl) + '" alt="">';
+        if (im.state === 'error') {
+            html += '<span class="up-thumb-err">' + esc(im.msg || '失败') + '</span>';
+        } else {
+            html += '<span class="up-thumb-bar"><i style="width:' + (im.state === 'done' ? 100 : (im.pct || 0)) + '%"></i></span>';
+        }
+        html += '<button type="button" class="up-thumb-x" id="up-cover-x" title="移除">×</button></div>';
+        box.innerHTML = html;
+    }
+
+    function setCover(f) {
+        if (pendingCover) {
+            if (pendingCover.xhr && pendingCover.state === 'uploading') { try { pendingCover.xhr.abort(); } catch (e) {} }
+            if (pendingCover.localUrl) { try { URL.revokeObjectURL(pendingCover.localUrl); } catch (e) {} }
+        }
+        var bad = badFile(f);
+        if (bad) { pendingCover = null; renderCoverThumbs(); setFormMsg(f.name + '：' + bad, 'is-err'); return; }
+        var im = {
+            file: f,
+            url: '',
+            state: 'uploading',
+            pct: 0,
+            msg: '',
+            localUrl: URL.createObjectURL(f)
+        };
+        pendingCover = im;
+        renderCoverThumbs();
+        uploadCover(f, im);
+    }
+
+    // 走和留言板一样的 Worker 转发上传（Key 不进网页）
+    function uploadCover(f, im) {
+        var token = getAuthToken();
+        if (!token) {
+            im.state = 'error';
+            im.msg = '请先登录';
+            renderCoverThumbs();
+            setFormMsg('请先登录后再上传封面图（图片存在图床上，需要登录）。', 'is-err');
+            return;
+        }
+        var fd = new FormData();
+        fd.append('file', f, f.name || 'image');
+        fd.append('token', token);
+
+        var xhr = new XMLHttpRequest();
+        im.xhr = xhr;
+        xhr.open('POST', UPLOAD_API, true);
+        xhr.timeout = 60000;
+
+        xhr.upload.onprogress = function (e) {
+            if (!e.lengthComputable) return;
+            im.pct = Math.round(e.loaded / e.total * 100);
+            var bar = document.querySelector('.up-thumb .up-thumb-bar i');
+            if (bar) bar.style.width = im.pct + '%';
+        };
+        xhr.onload = function () {
+            var data = null;
+            try { data = JSON.parse(xhr.responseText); } catch (e) {}
+            if (xhr.status >= 200 && xhr.status < 300 && data && data.ok && data.url) {
+                var proxied = toProxyUrl(data.url);
+                if (!proxied) {
+                    im.state = 'error';
+                    im.msg = '返回的图片地址不合法';
+                    renderCoverThumbs();
+                    setFormMsg('封面图上传失败：' + im.msg, 'is-err');
+                    return;
+                }
+                im.state = 'done';
+                im.url = proxied;
+                im.pct = 100;
+                renderCoverThumbs();
+                setFormMsg('封面图已上传。', 'is-ok');
+                return;
+            }
+            im.state = 'error';
+            im.msg = (data && data.error) || ('HTTP ' + xhr.status);
+            renderCoverThumbs();
+            setFormMsg('封面图上传失败：' + im.msg, 'is-err');
+        };
+        xhr.onerror = function () {
+            im.state = 'error';
+            im.msg = '网络错误';
+            renderCoverThumbs();
+            setFormMsg('封面图上传失败：网络错误', 'is-err');
+        };
+        xhr.ontimeout = function () {
+            im.state = 'error';
+            im.msg = '超时';
+            renderCoverThumbs();
+            setFormMsg('封面图上传失败：超时', 'is-err');
+        };
+        xhr.send(fd);
+    }
+
+    function removeCover(silent) {
+        if (!pendingCover) return;
+        if (pendingCover.xhr && pendingCover.state === 'uploading') { try { pendingCover.xhr.abort(); } catch (e) {} }
+        if (pendingCover.localUrl) { try { URL.revokeObjectURL(pendingCover.localUrl); } catch (e) {} }
+        pendingCover = null;
+        renderCoverThumbs();
+        if (!silent) setFormMsg('已移除封面图。', '');
+    }
+
     function fillSelect(id, list, options) {
         var sel = $(id);
         if (!sel) return;
@@ -722,6 +1091,16 @@
         if (!/^\d{1,4}$/.test(level)) { setFormMsg('Level 编号只能填数字（0 ~ 9999）。', 'is-err'); return; }
         if (!name) { setFormMsg('请填写这个 Level 的名称。', 'is-err'); return; }
 
+        // 封面图：上传时选的图就是这个层级的封面图，先等它传完再写数据库
+        var cover = pendingCover && pendingCover.state === 'done' ? pendingCover.url : '';
+        if (pendingCover && pendingCover.state === 'uploading') {
+            setFormMsg('封面图还在上传，请等它传完再提交。', 'is-err');
+            return;
+        }
+        if (pendingCover && pendingCover.state === 'error') {
+            setFormMsg('封面图上传失败，将以无封面提交。', 'is-err');
+        }
+
         var token = getAuthToken();
         var nick = getAuthNick() || '匿名记录者';
         var mail = getAuthEmail();
@@ -736,7 +1115,7 @@
             mail: mail,
             link: '',
             ua: navigator.userAgent,
-            comment: encodeLevel({ level: level, name: name, survive: survive, safe: safe, stable: stable, entity: entity, desc: desc }),
+            comment: encodeLevel({ level: level, name: name, survive: survive, safe: safe, stable: stable, entity: entity, desc: desc, cover: cover }),
             pid: '',
             rid: ''
         };
@@ -759,6 +1138,7 @@
             if ($('f-level')) $('f-level').value = '';
             if ($('f-name')) $('f-name').value = '';
             if ($('f-desc')) $('f-desc').value = '';
+            removeCover(true);
             loadLevels();
         }).catch(function (err) {
             if (btn) btn.disabled = false;
@@ -766,12 +1146,179 @@
         });
     }
 
+    // ===== 层级详情弹层 =====
+    function openSheet(item) {
+        sheetState = { item: item, id: item.id || '' };
+        renderSheet();
+        var sheet = $('sheet');
+        if (sheet) sheet.hidden = false;
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeSheet() {
+        var sheet = $('sheet');
+        if (sheet) sheet.hidden = true;
+        sheetState = null;
+        document.body.style.overflow = '';
+    }
+
+    function renderSheet() {
+        var inner = $('sheet-inner');
+        if (!inner || !sheetState) return;
+        var o = sheetState.item;
+        var photos = (o.photos || []).filter(function (u) { return u; });
+        var cover = o.cover || '';
+        var html =
+            '<div class="sheet-head">' +
+                '<span class="sheet-level">Level ' + esc(o.level) + '</span>' +
+                '<span class="sheet-name">' + esc(o.name || '未知层级') + '</span>' +
+                '<button type="button" class="sheet-close" id="sheet-close">关闭 ✕</button>' +
+            '</div>' +
+            (cover ? '<div class="sheet-cover"><img src="' + esc(cover) + '" alt="封面图"></div>' : '') +
+            '<div class="sheet-stats">' +
+                '<span class="stat' + (o.safe === '不安全' ? ' is-bad' : ' is-ok') + '">安全状况<b>' + esc(o.safe) + '</b></span>' +
+                '<span class="stat' + (o.stable === '不稳定' ? ' is-bad' : ' is-ok') + '">稳定状况<b>' + esc(o.stable) + '</b></span>' +
+                '<span class="stat">实体数量<b>' + esc(o.entity) + '</b></span>' +
+                '<span class="stat">生存难度 等级<b>' + esc(o.survive) + '</b></span>' +
+            '</div>' +
+            (o.desc ? '<div class="sheet-body">' + esc(o.desc) + '</div>' : '') +
+            '<div class="sheet-gallery-title"><span>展示图 · ' + photos.length + ' 张</span></div>' +
+            '<div class="sheet-gallery" id="sheet-gallery">' +
+                photos.map(function (u) {
+                    return '<div class="sheet-ph" data-photo="' + esc(u) + '">' +
+                        '<img src="' + esc(u) + '" alt="展示图" loading="lazy">' +
+                    '</div>';
+                }).join('') +
+            '</div>' +
+            (photos.length ? '' : '<div class="sheet-gallery-empty">这个层级还没有展示图。</div>') +
+            '<div class="sheet-upload">' +
+                '<label class="file-label">上传展示图<input type="file" id="sheet-file" accept="image/jpeg,image/png,image/gif,image/webp"></label>' +
+                '<span class="sheet-msg" id="sheet-msg">JPG / PNG / GIF / WebP，单张 ≤ 5MB。上传的图会作为这个层级的展示图。</span>' +
+            '</div>';
+        inner.innerHTML = html;
+
+        var close = $('sheet-close');
+        if (close) close.addEventListener('click', closeSheet);
+        bindSheetGallery();
+    }
+
+    function setSheetMsg(t, cls) {
+        var el = $('sheet-msg');
+        if (!el) return;
+        el.textContent = t || '';
+        el.className = 'sheet-msg' + (cls ? ' ' + cls : '');
+    }
+
+    function bindSheetGallery() {
+        var g = $('sheet-gallery');
+        if (!g) return;
+        g.addEventListener('click', function (e) {
+            while (e.target && e.target !== g && !(e.target.classList && e.target.classList.contains('sheet-ph'))) e.target = e.target.parentNode;
+            if (e.target && e.target !== g && e.target.getAttribute('data-photo')) openViewer(e.target.getAttribute('data-photo'));
+        });
+        var file = $('sheet-file');
+        if (file) {
+            file.addEventListener('change', function () {
+                var f = file.files && file.files[0];
+                file.value = '';
+                if (f) addPhoto(f);
+            });
+        }
+    }
+
+    function openViewer(src) {
+        var v = document.createElement('div');
+        v.className = 'img-viewer';
+        v.innerHTML = '<img src="' + esc(src) + '" alt="展示图">';
+        v.addEventListener('click', function () { if (v.parentNode) v.parentNode.removeChild(v); });
+        document.body.appendChild(v);
+    }
+
+    // 给这个层级加一张展示图：先传图床，再把这条图作为独立的一条记录写进数据库
+    // （Twikoo 的接口不支持改原评论，所以每张展示图单独存一条，正文里带 #PHOTO#<层级id>#<图片>
+    //   的标记；加载时按标记归并到对应层级，不会产生重复的层级条目）
+    function addPhoto(file) {
+        if (!sheetState) return;
+        var levelId = sheetState.id || '';
+        if (!levelId) { setSheetMsg('找不到这个层级的记录，无法添加展示图。', 'is-err'); return; }
+        var token = getAuthToken();
+        if (!token) { setSheetMsg('请先登录后再上传展示图（图片存在图床上，需要登录）。', 'is-err'); return; }
+        var bad = badFile(file);
+        if (bad) { setSheetMsg(file.name + '：' + bad, 'is-err'); return; }
+
+        setSheetMsg('正在上传图片…', '');
+        uploadToBed(file, function (proxied, errMsg) {
+            if (errMsg) { setSheetMsg('上传失败：' + errMsg, 'is-err'); return; }
+            setSheetMsg('图片已上传，正在写入数据库…', '');
+            savePhotoComment(levelId, proxied).then(function () {
+                setSheetMsg('展示图已添加。', 'is-ok');
+                loadLevels().then(function () {
+                    // 重新打开当前层级，展示最新的展示图
+                    var it = null;
+                    for (var i = 0; i < allLevels.length; i++) {
+                        if (allLevels[i].id === levelId) { it = allLevels[i]; break; }
+                    }
+                    if (it) openSheet(it);
+                });
+            }).catch(function (e) {
+                setSheetMsg('写入失败：' + (e.message || '网络错误'), 'is-err');
+            });
+        });
+    }
+
+    // 把一条展示图写进数据库：单独一条评论，正文用标记关联到层级
+    function savePhotoComment(levelId, url) {
+        var token = getAuthToken();
+        var payload = {
+            event: 'COMMENT_SUBMIT',
+            envId: TWIKOO_ENV,
+            path: BOARD_PATH,
+            url: BOARD_PATH,
+            href: location.href,
+            nick: getAuthNick() || '匿名记录者',
+            mail: getAuthEmail(),
+            link: '',
+            ua: navigator.userAgent,
+            comment: PHOTO_HEAD + levelId + PHOTO_SEP + url,
+            pid: '',
+            rid: ''
+        };
+        if (token) payload.token = token;
+        return postJSON('', payload).then(function (data) {
+            if (data.code && data.code !== 0) throw new Error(data.message || '提交失败');
+            return data;
+        });
+    }
+
+    function uploadToBed(file, cb) {
+        var fd = new FormData();
+        fd.append('file', file, file.name || 'image');
+        fd.append('token', getAuthToken() || '');
+
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', UPLOAD_API, true);
+        xhr.timeout = 60000;
+        xhr.onload = function () {
+            var data = null;
+            try { data = JSON.parse(xhr.responseText); } catch (e) {}
+            if (xhr.status >= 200 && xhr.status < 300 && data && data.ok && data.url) {
+                var proxied = toProxyUrl(data.url);
+                if (!proxied) { cb('', '返回的图片地址不合法'); return; }
+                cb(proxied, '');
+                return;
+            }
+            cb('', (data && data.error) || ('HTTP ' + xhr.status));
+        };
+        xhr.onerror = function () { cb('', '网络错误'); };
+        xhr.ontimeout = function () { cb('', '超时'); };
+        xhr.send(fd);
+    }
+
     // ===== 启动 =====
     function boot() {
         runIntro();
 
         fillSelect('f-survive', SURVIVE);
-        fillSelect('f-danger', DANGER);
         fillSelect('f-safe', SAFE);
         fillSelect('f-stable', STABLE);
         fillSelect('f-entity', ENTITY);
@@ -802,6 +1349,46 @@
             });
         }
         if (form) form.addEventListener('submit', submitForm);
+
+        var coverInput = $('f-cover-file');
+        if (coverInput) {
+            coverInput.addEventListener('change', function () {
+                var f = coverInput.files && coverInput.files[0];
+                coverInput.value = '';
+                if (f) setCover(f);
+            });
+        }
+        var thumbs = $('f-cover-thumbs');
+        if (thumbs) {
+            thumbs.addEventListener('click', function (e) {
+                var t = e.target;
+                while (t && t !== thumbs && !(t.id === 'up-cover-x')) t = t.parentNode;
+                if (t && t.id === 'up-cover-x') removeCover();
+            });
+        }
+
+        // 点卡片：打开该层级的详情 + 展示图墙
+        var listBox = $('list');
+        if (listBox) {
+            listBox.addEventListener('click', function (e) {
+                var el = e.target;
+                while (el && el !== listBox && !(el.getAttribute && el.getAttribute('data-idx') != null)) el = el.parentNode;
+                if (!el || el === listBox) return;
+                var idx = parseInt(el.getAttribute('data-idx'), 10);
+                if (isNaN(idx) || !currentList[idx]) return;
+                openSheet(currentList[idx]);
+            });
+        }
+
+        var sheet = $('sheet');
+        if (sheet) {
+            sheet.addEventListener('click', function (e) {
+                if (e.target === sheet) closeSheet();
+            });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') closeSheet();
+        });
 
         loadLevels().catch(function () {});
     }
