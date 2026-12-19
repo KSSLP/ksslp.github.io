@@ -509,7 +509,7 @@
             <div class="form-row">
                 <div class="field">
                     <label for="f-level">LEVEL 编号</label>
-                    <input id="f-level" type="text" inputmode="numeric" placeholder="例如 0 或 12" maxlength="6" autocomplete="off">
+                    <input id="f-level" type="text" placeholder="例如 0、12 或自定义文字" maxlength="20" autocomplete="off">
                 </div>
                 <div class="field">
                     <label for="f-name">LEVEL 名称</label>
@@ -518,22 +518,22 @@
             </div>
             <div class="form-row">
                 <div class="field">
-                    <label for="f-survive">生存难度 等级（1 ~ 5）</label>
-                    <select id="f-survive"></select>
+                    <label for="f-survive">生存难度 等级</label>
+                    <input id="f-survive" type="text" placeholder="自由填写，例如 3" maxlength="40" autocomplete="off">
                 </div>
                 <div class="field">
                     <label for="f-safe">安全状况</label>
-                    <select id="f-safe"></select>
+                    <input id="f-safe" type="text" placeholder="自由填写，例如 安全 / 不安全" maxlength="40" autocomplete="off">
                 </div>
             </div>
             <div class="form-row">
                 <div class="field">
                     <label for="f-stable">稳定状况</label>
-                    <select id="f-stable"></select>
+                    <input id="f-stable" type="text" placeholder="自由填写，例如 稳定 / 不稳定" maxlength="40" autocomplete="off">
                 </div>
                 <div class="field">
                     <label for="f-entity">实体数量</label>
-                    <select id="f-entity"></select>
+                    <input id="f-entity" type="text" placeholder="自由填写，例如 少量实体" maxlength="40" autocomplete="off">
                 </div>
             </div>
             <div class="field">
@@ -595,13 +595,6 @@
         if (/^https:\/\/i\.ibb\.co\/[A-Za-z0-9._\/-]+$/.test(u)) return IMG_PROXY + encodeURIComponent(u);
         return '';
     }
-
-    // ===== 选项定义（必须和解析用的关键词保持一致） =====
-    var SURVIVE = ['1', '2', '3', '4', '5'];
-    var DANGER = ['0', '1', '2', '3', '4', '5'];
-    var SAFE = ['安全', '不安全'];
-    var STABLE = ['稳定', '不稳定'];
-    var ENTITY = ['实体绝迹', '极少量实体', '少量实体', '大量实体'];
 
     // ===== 小工具 =====
     function $(id) { return document.getElementById(id); }
@@ -772,12 +765,7 @@
         var entity = pick(F_ENTITY, '实体绝迹');
         var desc = pick(F_DESC, '').replace(/\\n/g, '\n');
 
-        // 容错：值不在选项里时归到最近的合法值
-        if (SURVIVE.indexOf(survive) < 0) survive = '1';
-        if (DANGER.indexOf(danger) < 0) danger = '0';
-        if (SAFE.indexOf(safe) < 0) safe = '安全';
-        if (STABLE.indexOf(stable) < 0) stable = '稳定';
-        if (ENTITY.indexOf(entity) < 0) entity = '实体绝迹';
+        // 四项全部是自由文本，原样保留，不再强制归到固定选项里
 
         var cover = toProxyUrl(pick(F_COVER, ''));
         var photoRaw = pick(F_PHOTOS, '');
@@ -864,8 +852,8 @@
         status.className = 'status';
         status.textContent = '共 ' + list.length + ' 条记录';
         box.innerHTML = list.map(function (o, idx) {
-            var safeCls = o.safe === '不安全' ? ' is-bad' : ' is-ok';
-            var stableCls = o.stable === '不稳定' ? ' is-bad' : ' is-ok';
+            var safeCls = o.safe === '不安全' ? ' is-bad' : (o.safe === '安全' ? ' is-ok' : '');
+            var stableCls = o.stable === '不稳定' ? ' is-bad' : (o.stable === '稳定' ? ' is-ok' : '');
             var cover = o.cover || '';
             var photos = o.photos || [];
             return '<article class="card' + (cover ? ' has-cover' : '') + '" data-idx="' + idx + '">' +
@@ -1053,14 +1041,6 @@
         if (!silent) setFormMsg('已移除封面图。', '');
     }
 
-    function fillSelect(id, list, options) {
-        var sel = $(id);
-        if (!sel) return;
-        sel.innerHTML = list.map(function (v) {
-            return '<option value="' + esc(v) + '">' + esc((options && options.prefix ? options.prefix : '') + v) + '</option>';
-        }).join('');
-    }
-
     function setFormMsg(t, cls) {
         var el = $('f-msg');
         if (!el) return;
@@ -1082,13 +1062,13 @@
         if (e && e.preventDefault) e.preventDefault();
         var level = String(($('f-level') && $('f-level').value) || '').trim();
         var name = String(($('f-name') && $('f-name').value) || '').trim();
-        var survive = $('f-survive').value;
-        var safe = $('f-safe').value;
-        var stable = $('f-stable').value;
-        var entity = $('f-entity').value;
+        var survive = String(($('f-survive') && $('f-survive').value) || '').trim();
+        var safe = String(($('f-safe') && $('f-safe').value) || '').trim();
+        var stable = String(($('f-stable') && $('f-stable').value) || '').trim();
+        var entity = String(($('f-entity') && $('f-entity').value) || '').trim();
         var desc = String(($('f-desc') && $('f-desc').value) || '').trim();
 
-        if (!/^\d{1,4}$/.test(level)) { setFormMsg('Level 编号只能填数字（0 ~ 9999）。', 'is-err'); return; }
+        if (!level) { setFormMsg('请填写 LEVEL 编号。', 'is-err'); return; }
         if (!name) { setFormMsg('请填写这个 Level 的名称。', 'is-err'); return; }
 
         // 封面图：上传时选的图就是这个层级的封面图，先等它传完再写数据库
@@ -1137,6 +1117,10 @@
             toast('Level ' + level + ' 已写入数据库');
             if ($('f-level')) $('f-level').value = '';
             if ($('f-name')) $('f-name').value = '';
+            if ($('f-survive')) $('f-survive').value = '';
+            if ($('f-safe')) $('f-safe').value = '';
+            if ($('f-stable')) $('f-stable').value = '';
+            if ($('f-entity')) $('f-entity').value = '';
             if ($('f-desc')) $('f-desc').value = '';
             removeCover(true);
             loadLevels();
@@ -1176,8 +1160,8 @@
             '</div>' +
             (cover ? '<div class="sheet-cover"><img src="' + esc(cover) + '" alt="封面图"></div>' : '') +
             '<div class="sheet-stats">' +
-                '<span class="stat' + (o.safe === '不安全' ? ' is-bad' : ' is-ok') + '">安全状况<b>' + esc(o.safe) + '</b></span>' +
-                '<span class="stat' + (o.stable === '不稳定' ? ' is-bad' : ' is-ok') + '">稳定状况<b>' + esc(o.stable) + '</b></span>' +
+                '<span class="stat' + (o.safe === '不安全' ? ' is-bad' : (o.safe === '安全' ? ' is-ok' : '')) + '">安全状况<b>' + esc(o.safe) + '</b></span>' +
+                '<span class="stat' + (o.stable === '不稳定' ? ' is-bad' : (o.stable === '稳定' ? ' is-ok' : '')) + '">稳定状况<b>' + esc(o.stable) + '</b></span>' +
                 '<span class="stat">实体数量<b>' + esc(o.entity) + '</b></span>' +
                 '<span class="stat">生存难度 等级<b>' + esc(o.survive) + '</b></span>' +
             '</div>' +
@@ -1317,11 +1301,6 @@
     // ===== 启动 =====
     function boot() {
         runIntro();
-
-        fillSelect('f-survive', SURVIVE);
-        fillSelect('f-safe', SAFE);
-        fillSelect('f-stable', STABLE);
-        fillSelect('f-entity', ENTITY);
 
         var search = $('search');
         if (search) {
