@@ -19,6 +19,9 @@
 //   POST /api/set-nick      改昵称
 //   POST /api/upload        上传图片 → 转发 ImgBB → 返回【本 Worker 的代理地址】
 //   GET  /api/image-proxy   图片代理，浏览器从这里加载图片（不直接碰 i.ibb.co）
+//   POST /api/classroom/submit    上传 CLASSROOM 样本（需要登录，自动写入上传者指纹）
+//   POST /api/classroom/delete    删除自己上传的 CLASSROOM 样本（需要登录）
+//   GET  /api/classroom/deleted   已删除样本 id 列表（前端过滤用）
 // ============================================================
 
 const corsHeaders = {
@@ -38,6 +41,171 @@ async function hashPassword(password) {
 async function sha256hex(str) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// 登录会话有效期：30 天；每次校验 / 使用 token 都会滑动续期
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+// 账号指纹，和 index.html 里的 agentId 完全一致
+async function emailAgentId(email) {
+  return 'a1' + await sha256hex(String(email || '').trim().toLowerCase());
+}
+
+// 校验会话；默认顺手把有效期续到 30 天后，避免正常使用中动不动掉登录
+async function getSession(env, token, opts) {
+  opts = opts || {};
+  const t = String(token || '').trim();
+  if (!t) throw new Error(opts.missingMsg || '缺少token');
+  const session = await env.DB.prepare('SELECT email, expires_at FROM sessions WHERE token = ?')
+    .bind(t).first();
+  if (!session || Number(session.expires_at) < Date.now()) {
+    throw new Error(opts.expiredMsg || '登录已过期');
+  }
+  if (opts.renew !== false) {
+    await env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token = ?')
+      .bind(Date.now() + SESSION_TTL_MS, t).run();
+  }
+  return { email: session.email, token: t };
+}
+
+// ============================================================
+// CLASSROOM 样本：上传 / 删除 / 已删除列表
+// ============================================================
+
+const TWIKOO_ENV = 'https://twikoo.btzx2027class3.dpdns.org';
+const CLASSROOM_PATH = '/classroom';
+
+async function twikooPost(payload) {
+  let res;
+  try {
+    res = await fetch(TWIKOO_ENV + '/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (e) {
+    console.error('连接 Twikoo 失败', e);
+    throw new Error('连不上留言数据库，请稍后重试');
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = JSON.parse(text); } catch (e) { /* ignore */ }
+  if (!data) throw new Error('留言数据库返回了无法解析的内容');
+  return data;
+}
+
+async function fetchClassroomComments(page, acc) {
+  page = page || 1;
+  acc = acc || [];
+  const data = await twikooPost({
+    event: 'COMMENT_GET',
+    url: CLASSROOM_PATH,
+    page,
+    pageSize: 50,
+    flat: ['comment'],
+    envId: TWIKOO_ENV,
+  });
+  if (data.code && data.code !== 0) throw new Error(data.message || '读取样本失败');
+  const rows = Array.isArray(data.data) ? data.data : [];
+  const merged = acc.concat(rows);
+  if (data.more && rows.length && page < 40) return fetchClassroomComments(page + 1, merged);
+  return merged;
+}
+
+function commentOwnerAgent(c) {
+  const raw = String(c && c.comment || '');
+  let m = raw.match(/data-agent="([0-9a-z]+)"/);
+  if (m) return m[1];
+  m = raw.match(/\|\|ow:([0-9a-z]+)(?=\|\||#END#)/);
+  if (m) return m[1];
+  if (c && c.mailMd5) return 'a1' + String(c.mailMd5);
+  return '';
+}
+
+let classroomTableReady = false;
+async function ensureClassroomTable(env) {
+  if (classroomTableReady) return;
+  await env.DB.prepare(
+    'CREATE TABLE IF NOT EXISTS classroom_deleted (' +
+    'comment_id TEXT PRIMARY KEY, email TEXT, deleted_at INTEGER)'
+  ).run();
+  classroomTableReady = true;
+}
+
+// POST /api/classroom/submit
+// 请求：{ token, comment, nick?, href?, ua? }
+// 服务端确认登录后，把 session 邮箱写进 mail，并把上传者指纹写进 ow 字段，再转发给 Twikoo
+async function handleClassroomSubmit(body, env) {
+  const session = await getSession(env, body.token, {
+    missingMsg: '请先登录',
+    expiredMsg: '登录已过期，请重新登录',
+  });
+  let comment = String(body.comment || '');
+  if (!comment || comment.length > 4000) throw new Error('提交内容不合法');
+  if (comment.indexOf('#LEVEL#') < 0 || comment.indexOf('#END#') < 0) {
+    throw new Error('只能提交层级样本');
+  }
+
+  // 去掉客户端可能夹带的 ow 字段，防止伪造上传者
+  comment = comment.replace(/\|\|ow:[0-9a-z]+(?=\|\||#END#)/g, '');
+  const agent = await emailAgentId(session.email);
+  if (comment.indexOf('#END#') < 0) throw new Error('提交内容不合法');
+  comment = comment.replace(/#END#/, '||ow:' + agent + '#END#');
+
+  const user = await env.DB.prepare('SELECT nick FROM users WHERE email = ?')
+    .bind(session.email).first();
+  const nick = String((user && user.nick) || body.nick || '匿名记录者').slice(0, 20);
+
+  return await twikooPost({
+    event: 'COMMENT_SUBMIT',
+    envId: TWIKOO_ENV,
+    path: CLASSROOM_PATH,
+    url: CLASSROOM_PATH,
+    href: String(body.href || ''),
+    nick,
+    mail: session.email,
+    link: '',
+    ua: String(body.ua || ''),
+    comment,
+    pid: '',
+    rid: '',
+  });
+}
+
+// POST /api/classroom/delete
+// 请求：{ token, id }。只有样本上传者本人能删
+async function handleClassroomDelete(body, env) {
+  const session = await getSession(env, body.token, {
+    missingMsg: '请先登录',
+    expiredMsg: '登录已过期，请重新登录',
+  });
+  const id = String(body.id || '').trim();
+  if (!id) throw new Error('缺少样本 id');
+
+  const floors = await fetchClassroomComments();
+  const target = floors.find(c => String((c && (c.id || c._id)) || '') === id);
+  if (!target) throw new Error('找不到这条样本，可能已经被删除');
+  if (String(target.comment || '').indexOf('#LEVEL#') < 0) {
+    throw new Error('只能删除样本记录');
+  }
+
+  const myAgent = await emailAgentId(session.email);
+  const owner = commentOwnerAgent(target);
+  if (!owner || owner !== myAgent) throw new Error('只能删除自己上传的样本');
+
+  await ensureClassroomTable(env);
+  await env.DB.prepare(
+    'INSERT OR REPLACE INTO classroom_deleted (comment_id, email, deleted_at) VALUES (?, ?, ?)'
+  ).bind(id, session.email, Date.now()).run();
+  return { ok: true, id };
+}
+
+// GET /api/classroom/deleted
+async function handleClassroomDeleted(env) {
+  await ensureClassroomTable(env);
+  const res = await env.DB.prepare('SELECT comment_id FROM classroom_deleted').all();
+  const deleted = (res.results || []).map(r => r.comment_id).filter(Boolean);
+  return { deleted };
 }
 
 // UA -> "Windows 11 · Edge"
@@ -147,8 +315,7 @@ async function handleUpload(request, env) {
 
   // 必须登录才能传图，防止有人拿你的 Key 当免费图床用
   if (!token) throw new Error('请先登录再上传图片');
-  const session = await env.DB.prepare('SELECT email, expires_at FROM sessions WHERE token = ?').bind(token).first();
-  if (!session || session.expires_at < Date.now()) throw new Error('登录已过期，请重新登录');
+  await getSession(env, token, { expiredMsg: '登录已过期，请重新登录' });
 
   // 1) 声明类型必须是图片
   const declared = String(file.type || '').toLowerCase();
@@ -370,7 +537,7 @@ export default {
           .bind(lowerEmail, password_hash, Date.now(), nickname).run();
 
         const token = crypto.randomUUID();
-        const sessionExpires = Date.now() + 7 * 24 * 60 * 60 * 1000;
+        const sessionExpires = Date.now() + SESSION_TTL_MS;
         await env.DB.prepare('INSERT INTO sessions (token, email, expires_at) VALUES (?, ?, ?)')
           .bind(token, lowerEmail, sessionExpires).run();
 
@@ -392,7 +559,7 @@ export default {
         if (user.password_hash !== password_hash) throw new Error('密码错误');
 
         const token = crypto.randomUUID();
-        const sessionExpires = Date.now() + 7 * 24 * 60 * 60 * 1000;
+        const sessionExpires = Date.now() + SESSION_TTL_MS;
         await env.DB.prepare('INSERT INTO sessions (token, email, expires_at) VALUES (?, ?, ?)')
           .bind(token, lowerEmail, sessionExpires).run();
 
@@ -427,13 +594,13 @@ export default {
         return json({ token, nick: user.nick || '' });
       }
 
-      // 4. 校验 Token
+      // 4. 校验 Token（成功时滑动续期 30 天）
       if (url.pathname === '/api/check-token' && request.method === 'POST') {
         const { token } = await request.json();
-        if (!token) throw new Error('缺少token');
-
-        const session = await env.DB.prepare('SELECT * FROM sessions WHERE token = ?').bind(token).first();
-        if (!session || session.expires_at < Date.now()) throw new Error('登录已过期');
+        const session = await getSession(env, token, {
+          missingMsg: '缺少token',
+          expiredMsg: '登录已过期',
+        });
 
         const user = await env.DB.prepare('SELECT nick FROM users WHERE email = ?').bind(session.email).first();
 
@@ -443,15 +610,15 @@ export default {
       // 5. 修改昵称
       if (url.pathname === '/api/set-nick' && request.method === 'POST') {
         const { token, nick } = await request.json();
-        if (!token) throw new Error('缺少token');
+        const session = await getSession(env, token, {
+          missingMsg: '缺少token',
+          expiredMsg: '登录已过期',
+        });
 
         const nickname = (nick || '').trim();
         if (!nickname) throw new Error('昵称不能为空');
         if (nickname.length > 20) throw new Error('昵称最多 20 个字');
         if (/[\[\]<>]/.test(nickname)) throw new Error('昵称不能包含 [ ] < > 这些符号');
-
-        const session = await env.DB.prepare('SELECT * FROM sessions WHERE token = ?').bind(token).first();
-        if (!session || session.expires_at < Date.now()) throw new Error('登录已过期');
 
         const taken = await env.DB.prepare('SELECT email FROM users WHERE lower(nick) = lower(?) AND email != ?')
           .bind(nickname, session.email).first();
@@ -471,6 +638,21 @@ export default {
       // 7. 图片代理（浏览器加载用，绕开国内加载不出 i.ibb.co 的问题）
       if (url.pathname === '/api/image-proxy' && request.method === 'GET') {
         return await handleImageProxy(request);
+      }
+
+      // 8. CLASSROOM 样本上传（必须登录）
+      if (url.pathname === '/api/classroom/submit' && request.method === 'POST') {
+        return json(await handleClassroomSubmit(await request.json(), env));
+      }
+
+      // 9. CLASSROOM 样本删除（必须登录且是上传者本人）
+      if (url.pathname === '/api/classroom/delete' && request.method === 'POST') {
+        return json(await handleClassroomDelete(await request.json(), env));
+      }
+
+      // 10. CLASSROOM 已删除样本列表
+      if (url.pathname === '/api/classroom/deleted' && request.method === 'GET') {
+        return json(await handleClassroomDeleted(env));
       }
 
       return new Response('Not Found', { status: 404, headers: corsHeaders });

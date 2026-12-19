@@ -1640,6 +1640,8 @@ to {
             var auth = { token: '', email: '', nick: '' };
             var sendTimer = null;
             var lastItems = null;   // 最近一次渲染的留言，登录态变化时用它重算徽章
+            var lastTokenCheck = 0;  // 上次真正向后端校验 token 的时间
+            var revalidateTimer = null;
 
             function setStatus(text, cls) {
                 var el = $('auth-status');
@@ -1852,7 +1854,7 @@ to {
                     if (err || isFail(data)) {
                         var m = (err && err.message) || '保存失败，请稍后再试';
                         // token 失效就说清楚，别让人以为只是昵称没存上
-                        if (/过期|缺少token|登录/.test(m)) { signOut(); return; }
+                        if (tokenInvalid(m)) { signOut(); return; }
                         say(m, true);
                         return;
                     }
@@ -2022,8 +2024,16 @@ to {
                 switchTab('login');
             }
 
+            // 判断一条报错是不是「登录本身失效」。
+            // 只有这类消息才清本地登录；网络抖动、后端临时故障、Cloudflare 报错一律保留登录态，
+            // 避免因为一次校验失败就把用户踢回游客，看起来像登录状态老是掉。
+            function tokenInvalid(msg) {
+                return /登录已过期|登录已失效|缺少\s*token|token\s*(?:无效|过期|失效|错误)|未登录|请先登录/i.test(String(msg || ''));
+            }
+
             // ---------- 启动时校验本地 token ----------
             function checkToken() {
+                lastTokenCheck = Date.now();
                 var token = readStore(TOKEN_KEY);
                 auth.nick = readStore(NICK_KEY);
                 if (!token) { auth.token = ''; auth.email = ''; applyAuthState(); return; }
@@ -2031,13 +2041,21 @@ to {
                 auth.email = readStore(EMAIL_KEY);
                 setStatus('正在校验登录状态…', 'busy');
                 postJSON(AUTH_API + '/api/check-token', { token: token }, function (err, data) {
-                    if (err || isFail(data)) {
-                        // token 失效（后端会回「登录已过期」）：静默退出，不弹错误
-                        auth.token = '';
-                        auth.email = '';
-                        auth.nick = '';
-                        writeStore(TOKEN_KEY, '');
-                        console.warn('[留言板] token 校验失败：', (err && err.message) || '');
+                    var bad = err || isFail(data);
+                    if (bad) {
+                        var msg = (err && err.message) || (data && (data.error || data.message)) || '';
+                        if (tokenInvalid(msg)) {
+                            // 后端明确说 token 失效：静默退出，不弹错误
+                            auth.token = '';
+                            auth.email = '';
+                            auth.nick = '';
+                            writeStore(TOKEN_KEY, '');
+                            console.warn('[留言板] token 已失效，退出登录：', msg);
+                        } else {
+                            // 网络抖动 / 后端暂时不可用：本地登录态先留着，别误判成掉登录
+                            console.warn('[留言板] token 校验暂时未通过，保留本地登录态：', msg);
+                            setStatus('登录校验暂时连不上，先按已登录显示（稍后可重新校验）', 'guest');
+                        }
                         applyAuthState();
                         return;
                     }
@@ -2051,6 +2069,19 @@ to {
                     rememberNick(nick, email);
                     applyAuthState();
                 });
+            }
+
+            // 切回页面 / 从后台返回时，隔一会儿重新校验一次登录。
+            // 后端校验成功会顺带把 token 续期到 30 天后，避免长开页面后 token 过期掉线。
+            function scheduleRevalidate() {
+                if (!auth.token) return;
+                clearTimeout(revalidateTimer);
+                revalidateTimer = setTimeout(function () {
+                    if (!auth.token) return;
+                    // 刚校验过就别再打扰，避免一进页面就连续请求两次
+                    if (Date.now() - lastTokenCheck < 5 * 60 * 1000) return;
+                    checkToken();
+                }, 1200);
             }
 
             // ---------- 留言列表 ----------
@@ -2247,7 +2278,7 @@ to {
                     im.state = 'error';
                     im.msg = (data && data.error) || ('HTTP ' + xhr.status);
                     // token 失效就顺手退出登录
-                    if (/登录已过期|缺少token/i.test(im.msg)) signOut();
+                    if (tokenInvalid(im.msg)) signOut();
                     renderThumbs();
                     hint('上传失败：' + im.msg, true);
                 };
@@ -2483,6 +2514,12 @@ to {
                         if (e.target && e.target.tagName === 'IMG') openImageViewer(e.target.getAttribute('src'));
                     });
                 }
+
+                // 从后台切回来、或用浏览器前进/后退回到本页时，重新校验一次登录
+                window.addEventListener('pageshow', scheduleRevalidate);
+                document.addEventListener('visibilitychange', function () {
+                    if (document.visibilityState === 'visible') scheduleRevalidate();
+                });
 
                 switchTab('login');
                 applyAuthState();

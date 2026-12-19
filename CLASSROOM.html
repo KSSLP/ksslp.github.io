@@ -169,6 +169,13 @@
         text-shadow: 0 0 8px rgba(164, 0, 0, .75);
     }
     .head-sub { font-size: .78rem; color: var(--dim); letter-spacing: .18em; }
+    .head-actions { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+    .auth-badge {
+        font-size: .7rem; color: var(--dim); letter-spacing: .1em;
+        padding: .22rem .55rem; border: 1px solid #2a2d32; border-radius: 2px;
+        white-space: nowrap;
+    }
+    .auth-badge.is-on { color: #9be29b; border-color: #2a5a2a; }
 
     .toolbar { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: .8rem; }
     .search-wrap { display: flex; gap: .6rem; }
@@ -201,6 +208,12 @@
     .btn-ghost { border-color: #2a2d32; color: var(--dim); }
     .btn-ghost:hover { background: rgba(255,255,255,.04); color: #aaa; box-shadow: none; }
     .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .upload-login {
+        width: 100%; border: 1px solid #3a0f0f; background: #0a0000; color: #e6c7c7;
+        border-radius: 2px; padding: .75rem .9rem;
+        font-size: .8rem; letter-spacing: .08em; line-height: 1.6;
+    }
+    .upload-login a { color: #ffb3b3; }
 
     .list { width: 100%; max-width: 820px; display: flex; flex-direction: column; gap: 1rem; }
     .status {
@@ -285,6 +298,8 @@
         font-family: inherit; font-size: .85rem; letter-spacing: .14em;
     }
     .upload-toggle:hover { border-color: var(--blood); color: #e9d2d2; }
+    .upload-toggle.is-locked { border-color: #2a2d32; color: var(--dim); }
+    .upload-toggle.is-locked:hover { border-color: #3a0f0f; color: #e6c7c7; }
 
     .form {
         margin-top: .7rem;
@@ -391,6 +406,13 @@
         letter-spacing: .1em; cursor: pointer; border-radius: 2px;
     }
     .sheet-close:hover { background: #2a0000; color: #fff; }
+    .sheet-delete {
+        margin-left: .5rem; background: transparent; border: 1px solid #7a0000;
+        color: #ff9b9b; padding: .35rem .7rem; font-family: inherit; font-size: .78rem;
+        letter-spacing: .1em; cursor: pointer; border-radius: 2px;
+        transition: background .2s, color .2s;
+    }
+    .sheet-delete:hover { background: #7a0000; color: #fff; }
     .sheet-cover {
         margin-top: .85rem; border: 1px solid #1b1b1b; border-radius: 2px;
         overflow: hidden; background: #000; line-height: 0;
@@ -490,7 +512,10 @@
             <div class="brand">CLASSROOM</div>
             <div class="head-sub">RECORDED LEVELS</div>
         </div>
-        <a class="btn btn-ghost" href="content.html">返回</a>
+        <div class="head-actions">
+            <span class="auth-badge" id="auth-badge">未登录</span>
+            <a class="btn btn-ghost" href="content.html">返回</a>
+        </div>
     </div>
 
     <div class="toolbar">
@@ -501,6 +526,7 @@
     </div>
 
     <div class="upload-section">
+        <div class="upload-login" id="upload-login" hidden></div>
         <button class="upload-toggle" id="upload-toggle" type="button">
             <span>＋ 上传一个新的样本</span>
             <span id="upload-toggle-arrow">▸</span>
@@ -885,16 +911,35 @@
         render(hit);
     }
 
+    // 拉取已删除样本的 id 列表（后端没部署新接口时返回空，不阻塞列表）
+    function fetchDeletedIds() {
+        return fetch(AUTH_API + '/api/classroom/deleted').then(function (r) {
+            if (!r.ok) return [];
+            return r.text().then(function (t) {
+                var data = null;
+                try { data = JSON.parse(t); } catch (e) { data = null; }
+                if (!data) return [];
+                return Array.isArray(data.deleted) ? data.deleted : [];
+            });
+        }).catch(function () { return []; });
+    }
+
     function loadLevels() {
         var status = $('status');
         if (status) status.textContent = '正在读取记录…';
-        return fetchAllFloors().then(function (floors) {
+        return Promise.all([fetchAllFloors(), fetchDeletedIds()]).then(function (res) {
+            var floors = res[0];
+            var deleted = res[1];
+            var del = {};
+            (deleted || []).forEach(function (id) { del[String(id)] = 1; });
             var levels = [];
             var byId = {};
             floors.forEach(function (c) {
                 var o = decodeLevel(c && c.comment);
                 if (o) {
                     o.id = (c && (c._id || c.id)) || '';
+                    o._owner = ownerAgent(c);
+                    if (o.id && del[o.id]) return;   // 已删除的样本不显示
                     if (o.id) byId[o.id] = o;
                     levels.push(o);
                 }
@@ -1058,6 +1103,166 @@
         try { return localStorage.getItem('class3_auth_email') || ''; } catch (e) { return ''; }
     }
 
+    // ===== 登录状态与样本归属 =====
+    // 只有明确说「登录失效」的报错才清登录；网络抖动、后端临时故障一律保留登录态，
+    // 避免因为一次校验失败就掉登录。
+    function tokenInvalid(msg) {
+        return /登录已过期|登录已失效|缺少\s*token|token\s*(?:无效|过期|失效|错误)|未登录|请先登录/i.test(String(msg || ''));
+    }
+
+    function clearAuth() {
+        try {
+            localStorage.removeItem('class3_auth_token');
+            localStorage.removeItem('class3_auth_email');
+            localStorage.removeItem('class3_nick');
+        } catch (e) {}
+    }
+
+    function isLoggedIn() { return !!getAuthToken(); }
+
+    // 走账号系统后端的 POST（和留言板同一个 Worker）
+    function postAuthJSON(path, payload) {
+        return fetch(AUTH_API + path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function (r) {
+            return r.text().then(function (t) {
+                var data = null;
+                try { data = JSON.parse(t); } catch (e) { data = null; }
+                if (!data) throw new Error('服务器返回了无法解析的内容');
+                return data;
+            });
+        });
+    }
+
+    // 进入页面 / 从后台切回来时校验登录，顺带让后端给 token 续期
+    function refreshAuth() {
+        var token = getAuthToken();
+        if (!token) { applyAuthUI(); return; }
+        postAuthJSON('/api/check-token', { token: token }).then(function (data) {
+            if (data.error || (data.code && data.code !== 0)) {
+                throw new Error(data.error || data.message || '校验失败');
+            }
+            var email = data.email || (data.data && data.data.email) || getAuthEmail();
+            var nick = data.nick || (data.data && data.data.nick) || getAuthNick();
+            try {
+                if (email) localStorage.setItem('class3_auth_email', email);
+                if (nick) localStorage.setItem('class3_nick', nick);
+            } catch (e) {}
+            applyAuthUI();
+        }).catch(function (err) {
+            var m = (err && err.message) || '';
+            if (tokenInvalid(m)) clearAuth();
+            applyAuthUI();
+        });
+    }
+
+    function applyAuthUI() {
+        var logged = isLoggedIn();
+        var badge = $('auth-badge');
+        if (badge) {
+            badge.className = 'auth-badge' + (logged ? ' is-on' : '');
+            badge.textContent = logged ? '已登录：' + (getAuthEmail() || '') : '未登录';
+        }
+        var loginBox = $('upload-login');
+        if (loginBox) {
+            if (logged) {
+                loginBox.hidden = true;
+            } else {
+                loginBox.hidden = false;
+                loginBox.innerHTML = '上传样本需要先登录。<a href="index.html">去留言板登录 →</a>';
+            }
+        }
+        var toggle = $('upload-toggle');
+        if (toggle) {
+            toggle.classList.toggle('is-locked', !logged);
+            var span = toggle.querySelector('span');
+            if (span) span.textContent = logged ? '＋ 上传一个新的样本' : '＋ 上传样本（需登录）';
+        }
+        var form = $('upload-form');
+        if (form && !logged) form.hidden = true;
+    }
+
+    // ---------- 账号指纹（与留言板一致） ----------
+    // 纯 JS sha256，邮箱是 ASCII，同步、不依赖 crypto.subtle
+    function sha256Hex(ascii) {
+        function rr(v, n) { return (v >>> n) | (v << (32 - n)); }
+        var maxWord = Math.pow(2, 32), result = '', i, j;
+        var hash = sha256Hex.h || (sha256Hex.h = []);
+        var k = sha256Hex.k || (sha256Hex.k = []);
+        var primeCounter = k.length, isComposite = {};
+        for (var candidate = 2; primeCounter < 64; candidate++) {
+            if (!isComposite[candidate]) {
+                for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+                hash[primeCounter] = (Math.pow(candidate, 0.5) * maxWord) | 0;
+                k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+            }
+        }
+        var words = [];
+        var bitLen = ascii.length * 8;
+        ascii += '\x80';
+        while (ascii.length % 64 - 56) ascii += '\x00';
+        for (i = 0; i < ascii.length; i++) {
+            j = ascii.charCodeAt(i);
+            if (j >> 8) return '';
+            words[i >> 2] |= j << ((3 - i) % 4) * 8;
+        }
+        words[words.length] = (bitLen / maxWord) | 0;
+        words[words.length] = bitLen;
+        for (j = 0; j < words.length;) {
+            var w = words.slice(j, j += 16);
+            var oldHash = hash;
+            hash = hash.slice(0, 8);
+            for (i = 0; i < 64; i++) {
+                var w15 = w[i - 15], w2 = w[i - 2];
+                var a = hash[0], e = hash[4];
+                var temp1 = hash[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & hash[5]) ^ ((~e) & hash[6])) + k[i] + (w[i] = (i < 16) ? w[i] : (
+                    w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))
+                ) | 0);
+                var temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+                hash = [(temp1 + temp2) | 0].concat(hash);
+                hash[4] = (hash[4] + temp1) | 0;
+            }
+            for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+        }
+        for (i = 0; i < 8; i++) {
+            for (j = 3; j + 1; j--) {
+                var b = (hash[i] >> (j * 8)) & 255;
+                result += ((b < 16) ? 0 : '') + b.toString(16);
+            }
+        }
+        return result;
+    }
+
+    function agentId(email) {
+        email = String(email || '').trim().toLowerCase();
+        if (!email || email.indexOf('@') < 0) return '';
+        var h = sha256Hex(email);
+        return h ? 'a1' + h : '';
+    }
+
+    // 从一条样本评论里取出上传者的账号指纹：
+    //   1) 正文里的 <span data-agent="指纹">（老数据 / 留言板写法）
+    //   2) 服务端注入的 ||ow:指纹
+    //   3) 没有指纹时退回 mailMd5（Twikoo 存的 sha256(小写邮箱)）
+    function ownerAgent(c) {
+        if (!c) return '';
+        var raw = String(c.comment || '');
+        var m = raw.match(/data-agent="([0-9a-z]+)"/);
+        if (m) return m[1];
+        m = raw.match(/\|\|ow:([0-9a-z]+)(?=\|\||#END#)/);
+        if (m) return m[1];
+        if (c.mailMd5) return 'a1' + String(c.mailMd5).toLowerCase();
+        return '';
+    }
+
+    function isOwnSample(o) {
+        if (!o || !o._owner) return false;
+        var myAgent = agentId(getAuthEmail());
+        return !!myAgent && o._owner === myAgent;
+    }
+
     function submitForm(e) {
         if (e && e.preventDefault) e.preventDefault();
         var level = String(($('f-level') && $('f-level').value) || '').trim();
@@ -1070,6 +1275,11 @@
 
         if (!level) { setFormMsg('请填写 LEVEL 编号。', 'is-err'); return; }
         if (!name) { setFormMsg('请填写这个 Level 的名称。', 'is-err'); return; }
+        if (!isLoggedIn()) {
+            setFormMsg('请先在留言板登录后再上传样本。', 'is-err');
+            toast('请先登录后再上传样本', true);
+            return;
+        }
 
         // 封面图：上传时选的图就是这个层级的封面图，先等它传完再写数据库
         var cover = pendingCover && pendingCover.state === 'done' ? pendingCover.url : '';
@@ -1081,35 +1291,28 @@
             setFormMsg('封面图上传失败，将以无封面提交。', 'is-err');
         }
 
-        var token = getAuthToken();
-        var nick = getAuthNick() || '匿名记录者';
-        var mail = getAuthEmail();
-
+        // 交给账号系统后端转发：由后端确认登录，并把上传者指纹写进样本正文，
+        // 这样删除时才能判定「是不是本人发的」。
         var payload = {
-            event: 'COMMENT_SUBMIT',
-            envId: TWIKOO_ENV,
-            path: BOARD_PATH,
-            url: BOARD_PATH,
+            token: getAuthToken(),
             href: location.href,
-            nick: nick,
-            mail: mail,
-            link: '',
             ua: navigator.userAgent,
-            comment: encodeLevel({ level: level, name: name, survive: survive, safe: safe, stable: stable, entity: entity, desc: desc, cover: cover }),
-            pid: '',
-            rid: ''
+            comment: encodeLevel({ level: level, name: name, survive: survive, safe: safe, stable: stable, entity: entity, desc: desc, cover: cover })
         };
-        if (token) payload.token = token;
 
         var btn = $('f-submit');
         if (btn) btn.disabled = true;
         setFormMsg('正在写入数据库…', '');
 
-        postJSON('', payload).then(function (data) {
+        postAuthJSON('/api/classroom/submit', payload).then(function (data) {
             if (btn) btn.disabled = false;
-            if (data.code && data.code !== 0) {
-                var m = data.message || '提交失败';
-                if (/登录|token|过期/i.test(m)) m += '（请先在留言板登录后再上传）';
+            if (data.error || (data.code && data.code !== 0)) {
+                var m = data.error || data.message || '提交失败';
+                if (tokenInvalid(m)) {
+                    clearAuth();
+                    applyAuthUI();
+                    m += '（请在留言板重新登录后再试）';
+                }
                 setFormMsg(m, 'is-err');
                 return;
             }
@@ -1146,6 +1349,31 @@
         document.body.style.overflow = '';
     }
 
+    // 删除样本：只允许上传者本人操作，后端会二次校验归属
+    function deleteSample(item, btn) {
+        var id = item && item.id;
+        if (!id) { setSheetMsg('这条样本缺少记录 id，无法删除。', 'is-err'); return; }
+        var label = item && item.level ? 'Level ' + item.level : '这条样本';
+        if (!window.confirm('确定删除' + label + ' 吗？删除后所有人都看不到这条记录了。')) return;
+        if (btn) btn.disabled = true;
+        setSheetMsg('正在删除…', '');
+        postAuthJSON('/api/classroom/delete', { token: getAuthToken(), id: id }).then(function (data) {
+            if (data.error || (data.code && data.code !== 0)) {
+                var m = data.error || data.message || '删除失败';
+                if (tokenInvalid(m)) { clearAuth(); applyAuthUI(); m += '（请在留言板重新登录后再试）'; }
+                setSheetMsg(m, 'is-err');
+                if (btn) btn.disabled = false;
+                return;
+            }
+            toast('样本已删除');
+            closeSheet();
+            loadLevels().catch(function () {});
+        }).catch(function (err) {
+            setSheetMsg('删除失败：' + ((err && err.message) || '网络错误'), 'is-err');
+            if (btn) btn.disabled = false;
+        });
+    }
+
     function renderSheet() {
         var inner = $('sheet-inner');
         if (!inner || !sheetState) return;
@@ -1156,6 +1384,7 @@
             '<div class="sheet-head">' +
                 '<span class="sheet-level">Level ' + esc(o.level) + '</span>' +
                 '<span class="sheet-name">' + esc(o.name || '未知层级') + '</span>' +
+                 (isOwnSample(o) ? '<button type="button" class="sheet-delete" id="sheet-delete">删除样本</button>' : '') +
                 '<button type="button" class="sheet-close" id="sheet-close">关闭 ✕</button>' +
             '</div>' +
             (cover ? '<div class="sheet-cover"><img src="' + esc(cover) + '" alt="封面图"></div>' : '') +
@@ -1183,6 +1412,8 @@
 
         var close = $('sheet-close');
         if (close) close.addEventListener('click', closeSheet);
+        var del = $('sheet-delete');
+        if (del) del.addEventListener('click', function () { deleteSample(sheetState.item, del); });
         bindSheetGallery();
     }
 
@@ -1322,12 +1553,30 @@
         var arrow = $('upload-toggle-arrow');
         if (toggle && form) {
             toggle.addEventListener('click', function () {
+                // 未登录时，点上传只给提示，不展开表单
+                if (!isLoggedIn()) {
+                    toast('上传样本需要先在留言板登录', true);
+                    return;
+                }
                 var open = form.hidden;
                 form.hidden = !open;
                 if (arrow) arrow.textContent = open ? '▾' : '▸';
             });
         }
         if (form) form.addEventListener('submit', submitForm);
+
+        // 别的页面（留言板）登录/退出后，本地登录态变化时同步界面
+        window.addEventListener('storage', function (e) {
+            if (e.key && e.key.indexOf('class3_') === 0) applyAuthUI();
+        });
+        // 回到本页 / 切回前台时重新校验登录，顺带让后端续期，避免登录掉线
+        window.addEventListener('pageshow', refreshAuth);
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') refreshAuth();
+        });
+
+        applyAuthUI();
+        refreshAuth();
 
         var coverInput = $('f-cover-file');
         if (coverInput) {

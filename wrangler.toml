@@ -1,0 +1,16 @@
+# Cloudflare Worker 部署配置（班级留言板 / 账号系统后端）
+# 用法：把部署用的 CLOUDFLARE_API_TOKEN 和 CLOUDFLARE_ACCOUNT_ID 设成环境变量，
+# 然后在这个目录执行：npx wrangler deploy
+
+name = "auth-api"
+main = "worker-full.js"
+compatibility_date = "2025-01-01"
+
+# D1 数据库绑定（Worker 里用的 env.DB）
+[[d1_databases]]
+binding = "DB"
+database_name = "auth-api"
+database_id = "10ddc8fd-c236-4e0c-a866-416a02f30eb6"
+
+[observability]
+enabled = true
