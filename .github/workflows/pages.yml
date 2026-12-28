@@ -1,0 +1,48 @@
+# 用 GitHub Actions 部署 GitHub Pages（纯静态站点，读取仓库根目录）
+# 说明：
+# - 原来 Pages 由 GitHub 内建的 legacy "pages build and deployment" 流程发布，
+#   其内部固定使用 actions/upload-artifact@v4（Node 20），所以 build 任务会出现 Node 20 弃用警告，且仓库无法修改该流程。
+# - 改为本工作流后，仓库 Settings → Pages → Source 选择 "GitHub Actions" 即可停用内建流程；
+#   所有 action 都使用原生支持 Node 24 的版本，不再产生警告。
+# - CNAME 文件会原样进入部署包，自定义域名保持不变。
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: "."
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
