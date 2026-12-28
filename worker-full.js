@@ -94,9 +94,10 @@ async function twikooPost(payload) {
   return data;
 }
 
-async function fetchClassroomComments(page, acc) {
+async function fetchClassroomComments(page, acc, seen) {
   page = page || 1;
   acc = acc || [];
+  seen = seen || new Set();
   const data = await twikooPost({
     event: 'COMMENT_GET',
     url: CLASSROOM_PATH,
@@ -107,9 +108,22 @@ async function fetchClassroomComments(page, acc) {
   });
   if (data.code && data.code !== 0) throw new Error(data.message || '读取样本失败');
   const rows = Array.isArray(data.data) ? data.data : [];
-  const merged = acc.concat(rows);
-  if (data.more && rows.length && page < 40) return fetchClassroomComments(page + 1, merged);
-  return merged;
+  let fresh = 0;
+  for (const c of rows) {
+    if (!c) continue;
+    const id = String(c._id || c.id || '');
+    const key = id ? 'id:' + id : 'c:' + String(c.created || '') + '|' + String(c.comment || '');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    acc.push(c);
+    fresh++;
+  }
+  // 线上 Twikoo 对任何 page 都返回同一批数据且一直给 more: true，
+  // 整页没有新记录就说明没有下一页，避免同样的样本被重复 40 份。
+  if (data.more && rows.length && fresh > 0 && page < 40) {
+    return fetchClassroomComments(page + 1, acc, seen);
+  }
+  return acc;
 }
 
 function commentOwnerAgent(c) {

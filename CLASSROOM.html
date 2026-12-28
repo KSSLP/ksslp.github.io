@@ -836,9 +836,21 @@
         });
     }
 
+    // 一条评论的唯一标识：优先用评论 id，没有 id 时退回到创建时间 + 正文
+    function floorKey(c) {
+        if (!c) return '';
+        var id = c._id || c.id || '';
+        if (id) return 'id:' + id;
+        return 'c:' + String(c.created || '') + '|' + String(c.comment || '');
+    }
+
     // 把 /classroom 这个 url 下的评论全部翻页取回
+    // 注意：线上 Twikoo 对任何 page / pageSize 都返回同一批数据，并且一直返回 more: true。
+    // 以前只信 data.more 一路翻到第 40 页，把同样的记录重复了 40 遍（3 条样本显示成 120 条）。
+    // 现在按评论 id 去重，并且某一页没有任何新记录时就认为已经到底，不再继续请求。
     function fetchAllFloors() {
         var floors = [];
+        var seen = {};
         function loop(page) {
             return postJSON('', {
                 event: 'COMMENT_GET',
@@ -850,8 +862,17 @@
             }).then(function (data) {
                 if (data.code && data.code !== 0) throw new Error(data.message || '读取失败');
                 var rows = Array.isArray(data.data) ? data.data : [];
-                floors = floors.concat(rows);
-                if (data.more && rows.length && page < 40) return loop(page + 1);
+                var fresh = 0;
+                rows.forEach(function (c) {
+                    var key = floorKey(c);
+                    if (key) {
+                        if (seen[key]) return;
+                        seen[key] = 1;
+                    }
+                    fresh++;
+                    floors.push(c);
+                });
+                if (data.more && fresh > 0 && page < 40) return loop(page + 1);
                 return floors;
             });
         }
@@ -940,6 +961,7 @@
                     o.id = (c && (c._id || c.id)) || '';
                     o._owner = ownerAgent(c);
                     if (o.id && del[o.id]) return;   // 已删除的样本不显示
+                    if (o.id && byId[o.id]) return; // 同一条样本只保留一次
                     if (o.id) byId[o.id] = o;
                     levels.push(o);
                 }
